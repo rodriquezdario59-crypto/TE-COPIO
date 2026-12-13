@@ -64,7 +64,6 @@ object VoiceEngine {
         }
         return result
     }
-
     suspend fun cloneVoice(apiKey: String, audioFile: File): String = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) throw Exception("Toca el engranaje arriba y pega tu API Key de Cartesia")
@@ -78,8 +77,9 @@ object VoiceEngine {
             .addFormDataPart("mode", "similarity")
             .build()
 
+        val baseUrl = "https://" + "api.cartesia.ai"
         val req = Request.Builder()
-            .url("https://cartesia.ai")
+            .url("$baseUrl/voices/clone")
             .addHeader("Authorization", "Bearer $cleanKey")
             .addHeader("Cartesia-Version", "2025-04-16")
             .post(body)
@@ -116,8 +116,9 @@ object VoiceEngine {
             })
         }
 
+        val baseUrl = "https://" + "api.cartesia.ai"
         val req = Request.Builder()
-            .url("https://cartesia.ai")
+            .url("$baseUrl/tts/bytes")
             .addHeader("Authorization", "Bearer $cleanKey")
             .addHeader("Cartesia-Version", "2025-04-16")
             .addHeader("Content-Type", "application/json")
@@ -132,7 +133,6 @@ object VoiceEngine {
             res.body?.bytes() ?: throw Exception("Audio vacío")
         }
     }
-
     fun mergeWavs(context: Context, wavParts: ArrayList<ByteArray>): File {
         val outFile = File(context.cacheDir, "TE_COPIO_${System.currentTimeMillis()}.wav")
         if (wavParts.size == 1) {
