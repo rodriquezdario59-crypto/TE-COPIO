@@ -14,7 +14,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -25,6 +24,12 @@ import java.util.ArrayList
 import java.util.concurrent.TimeUnit
 
 object VoiceEngine {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
 
     fun splitText(text: String, maxLen: Int): ArrayList<String> {
         val clean = text.replace("\n", " ").trim()
@@ -60,71 +65,72 @@ object VoiceEngine {
         return result
     }
 
+    suspend fun cloneVoice(apiKey: String, audioFile: File): String = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) throw Exception("Toca el engranaje arriba y pega tu API Key de Cartesia")
+
+        val mimeType = if (audioFile.name.endsWith(".m4a", ignoreCase = true)) "audio/mp4" else "audio/wav"
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("clip", audioFile.name, audioFile.asRequestBody(mimeType.toMediaType()))
+            .addFormDataPart("name", "TeCopio_${System.currentTimeMillis()}")
+            .addFormDataPart("language", "es")
+            .addFormDataPart("mode", "similarity")
+            .build()
+
+        val req = Request.Builder()
+            .url("https://cartesia.ai")
+            .addHeader("Authorization", "Bearer $cleanKey")
+            .addHeader("Cartesia-Version", "2025-04-16")
+            .post(body)
+            .build()
+
+        client.newCall(req).execute().use { res ->
+            val resStr = res.body?.string() ?: ""
+            if (!res.isSuccessful) {
+                if (res.code == 401) throw Exception("API Key inválida. Revísala en el engranaje.")
+                throw Exception("Error clonando (${res.code}): $resStr")
+            }
+            JSONObject(resStr).getString("id")
+        }
+    }
+
     suspend fun generateChunk(
-        baseUrl: String,
-        audioFile: File,
-        refText: String,
+        apiKey: String,
+        voiceId: String,
         genText: String
     ): ByteArray = withContext(Dispatchers.IO) {
-        val cleanBase = baseUrl.trimEnd('/')
-        val client = OkHttpClient.Builder()
-            .connectTimeout(60, TimeUnit.SECONDS)
-            .readTimeout(180, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
-            .build()
-
-        val uploadBody = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("files", audioFile.name, audioFile.asRequestBody("audio/wav".toMediaType()))
-            .build()
-
-        val uploadReq = Request.Builder().url("$cleanBase/gradio_api/upload").post(uploadBody).build()
-        val uploadRes = client.newCall(uploadReq).execute()
-        val uploadJsonStr = uploadRes.body?.string() ?: throw Exception("Error subiendo audio")
-        if (!uploadRes.isSuccessful) throw Exception("Fallo subida (${uploadRes.code})")
-        val uploadedPath = JSONArray(uploadJsonStr).getString(0)
-        val fileObj = JSONObject().apply {
-            put("path", uploadedPath)
-            put("meta", JSONObject().put("_type", "gradio.FileData"))
-        }
-        val dataArray = JSONArray().apply {
-            put(fileObj)
-            put(refText)
-            put(genText)
-            put(true)
-            put(0.15)
-            put(32)
-            put(1.0)
-        }
-        val payload = JSONObject().put("data", dataArray).toString()
-
-        val callReq = Request.Builder()
-            .url("$cleanBase/gradio_api/call/basic_tts")
-            .post(payload.toRequestBody("application/json".toMediaType()))
-            .build()
-
-        val callRes = client.newCall(callReq).execute()
-        val callBody = callRes.body?.string() ?: throw Exception("Sin respuesta del modelo")
-        if (!callRes.isSuccessful) throw Exception("Servidor ocupado (${callRes.code})")
-        val eventId = JSONObject(callBody).getString("event_id")
-
-        val resultReq = Request.Builder().url("$cleanBase/gradio_api/call/basic_tts/$eventId").get().build()
-        val resultRes = client.newCall(resultReq).execute()
-        val sseText = resultRes.body?.string() ?: throw Exception("Error leyendo audio")
-
-        val dataLine = sseText.lines().lastOrNull { it.startsWith("data: ") }
-            ?: throw Exception("El servidor tardó demasiado en responder")
-        val jsonResult = JSONArray(dataLine.removePrefix("data: ").trim())
-        val outAudioObj = jsonResult.getJSONObject(0)
-        val downloadUrl = if (outAudioObj.has("url") && !outAudioObj.isNull("url")) {
-            outAudioObj.getString("url")
-        } else {
-            "$cleanBase/gradio_api/file=${outAudioObj.getString("path")}"
+        val cleanKey = apiKey.trim()
+        val jsonBody = JSONObject().apply {
+            put("model_id", "sonic-2")
+            put("transcript", genText)
+            put("language", "es")
+            put("voice", JSONObject().apply {
+                put("mode", "id")
+                put("id", voiceId)
+            })
+            put("output_format", JSONObject().apply {
+                put("container", "wav")
+                put("encoding", "pcm_s16le")
+                put("sample_rate", 24000)
+            })
         }
 
-        val audioReq = Request.Builder().url(downloadUrl).get().build()
-        val audioRes = client.newCall(audioReq).execute()
-        audioRes.body?.bytes() ?: throw Exception("Audio vacío")
+        val req = Request.Builder()
+            .url("https://cartesia.ai")
+            .addHeader("Authorization", "Bearer $cleanKey")
+            .addHeader("Cartesia-Version", "2025-04-16")
+            .addHeader("Content-Type", "application/json")
+            .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) {
+                val err = res.body?.string() ?: ""
+                throw Exception("Error generando audio (${res.code}): $err")
+            }
+            res.body?.bytes() ?: throw Exception("Audio vacío")
+        }
     }
 
     fun mergeWavs(context: Context, wavParts: ArrayList<ByteArray>): File {
@@ -216,4 +222,3 @@ object VoiceEngine {
         }
     }
 }
-
