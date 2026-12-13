@@ -2,6 +2,7 @@ package com.tecopio.voicecloner
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -63,10 +64,11 @@ fun TeCopioApp() {
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("tecopio_prefs", Context.MODE_PRIVATE) }
 
-    var selectedEngine by remember { mutableStateOf(prefs.getString("engine", "FISH") ?: "FISH") }
+    val defaultHfUrl = "https://" + "jpgallegoar-spanish-f5.hf.space"
+    var selectedEngine by remember { mutableStateOf(prefs.getString("engine", "LOCAL") ?: "LOCAL") }
     var fishKey by remember { mutableStateOf(prefs.getString("fish_key", "") ?: "") }
     var hfToken by remember { mutableStateOf(prefs.getString("hf_token", "") ?: "") }
-    var hfSpaceUrl by remember { mutableStateOf(prefs.getString("hf_url", "https://hf.space") ?: "https://hf.space") }
+    var hfSpaceUrl by remember { mutableStateOf(prefs.getString("hf_url", defaultHfUrl) ?: defaultHfUrl) }
 
     var showSettings by remember { mutableStateOf(false) }
     var refAudioFile by remember { mutableStateOf(null as File?) }
@@ -100,7 +102,7 @@ fun TeCopioApp() {
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("Claves de Clonación") },
+            title = { Text("Claves y Servidores") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -131,7 +133,7 @@ fun TeCopioApp() {
                         .putString("hf_url", hfSpaceUrl.trim())
                         .apply()
                     showSettings = false
-                    Toast.makeText(context, "Claves guardadas", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Configuración guardada", Toast.LENGTH_SHORT).show()
                 }) { Text("Guardar") }
             }
         )
@@ -144,27 +146,29 @@ fun TeCopioApp() {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("TE COPIO", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8))
-                Text("Clonador Dual • 8,000 caracteres", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                Text("3 Motores • Hasta 8,000 caracteres", fontSize = 12.sp, color = Color(0xFF94A3B8))
             }
             IconButton(onClick = { showSettings = true }) {
                 Icon(Icons.Default.Settings, contentDescription = "Ajustes", tint = Color(0xFF38BDF8))
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = {
-                    selectedEngine = "FISH"
-                    prefs.edit().putString("engine", "FISH").apply()
+                    selectedEngine = "LOCAL"
+                    prefs.edit().putString("engine", "LOCAL").apply()
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selectedEngine == "FISH") Color(0xFF38BDF8) else Color(0xFF1E293B)
+                    containerColor = if (selectedEngine == "LOCAL") Color(0xFF38BDF8) else Color(0xFF1E293B)
                 ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    "Fish Audio",
-                    color = if (selectedEngine == "FISH") Color.Black else Color.White,
+                    "Celular",
+                    fontSize = 12.sp,
+                    color = if (selectedEngine == "LOCAL") Color.Black else Color.White,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -176,56 +180,101 @@ fun TeCopioApp() {
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (selectedEngine == "HF") Color(0xFF38BDF8) else Color(0xFF1E293B)
                 ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
                     "Hugging Face",
+                    fontSize = 12.sp,
                     color = if (selectedEngine == "HF") Color.Black else Color.White,
                     fontWeight = FontWeight.Bold
                 )
             }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("1. Muestra de Voz (6 a 15 seg)", fontWeight = FontWeight.Bold)
-                Text(refAudioName, fontSize = 13.sp, color = Color(0xFF38BDF8))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                permLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                return@Button
-                            }
-                            if (!isRecording) {
-                                val outFile = File(context.cacheDir, "rec_voice.m4a")
-                                val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
-                                rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-                                rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                                rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                                rec.setOutputFile(outFile.absolutePath)
-                                rec.prepare()
-                                rec.start()
-                                recorder = rec
-                                refAudioFile = outFile
-                                isRecording = true
-                                refAudioName = "Grabando..."
-                            } else {
-                                recorder?.stop()
-                                recorder?.release()
-                                recorder = null
-                                isRecording = false
-                                refAudioName = "Voz grabada lista"
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = if (isRecording) Color(0xFFEF4444) else Color(0xFF38BDF8)),
-                        modifier = Modifier.weight(1f)
-                    ) { Text(if (isRecording) "Detener" else "Grabar", color = Color.Black, fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.weight(1f)) { Text("Subir Audio") }
-                }
-                OutlinedTextField(value = refText, onValueChange = { refText = it }, label = { Text("Texto de la muestra (Recomendado)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    selectedEngine = "FISH"
+                    prefs.edit().putString("engine", "FISH").apply()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedEngine == "FISH") Color(0xFF38BDF8) else Color(0xFF1E293B)
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    "Fish Audio",
+                    fontSize = 12.sp,
+                    color = if (selectedEngine == "FISH") Color.Black else Color.White,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
+        if (selectedEngine == "LOCAL") {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("1. Motor de Voz del Celular (Sin Internet)", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Usa VoxSherpa TTS, NekoSpeak, Pocket TTS o BookFusion Voice sin internet ni límites.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF94A3B8)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Abre Ajustes > Salida de texto a voz", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Elegir Motor en Ajustes del Celular")
+                    }
+                }
+            }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("1. Muestra de Voz (6 a 15 seg)", fontWeight = FontWeight.Bold)
+                    Text(refAudioName, fontSize = 13.sp, color = Color(0xFF38BDF8))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    return@Button
+                                }
+                                if (!isRecording) {
+                                    val outFile = File(context.cacheDir, "rec_voice.m4a")
+                                    val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+                                    rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+                                    rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                                    rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                                    rec.setOutputFile(outFile.absolutePath)
+                                    rec.prepare()
+                                    rec.start()
+                                    recorder = rec
+                                    refAudioFile = outFile
+                                    isRecording = true
+                                    refAudioName = "Grabando..."
+                                } else {
+                                    recorder?.stop()
+                                    recorder?.release()
+                                    recorder = null
+                                    isRecording = false
+                                    refAudioName = "Voz grabada lista"
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = if (isRecording) Color(0xFFEF4444) else Color(0xFF38BDF8)),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (isRecording) "Detener" else "Grabar", color = Color.Black, fontWeight = FontWeight.Bold) }
+                        OutlinedButton(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.weight(1f)) { Text("Subir Audio") }
+                    }
+                    OutlinedTextField(value = refText, onValueChange = { refText = it }, label = { Text("Texto de la muestra (Recomendado)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -256,8 +305,12 @@ fun TeCopioApp() {
                     Toast.makeText(context, "Pega primero tu clave de Fish Audio", Toast.LENGTH_SHORT).show()
                     return@Button
                 }
-                if (sample == null || !sample.exists() || textInput.isBlank()) {
-                    Toast.makeText(context, "Falta la muestra de voz o el texto", Toast.LENGTH_SHORT).show()
+                if (textInput.isBlank()) {
+                    Toast.makeText(context, "Escribe primero el texto a locutar", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
+                if (selectedEngine != "LOCAL" && (sample == null || !sample.exists())) {
+                    Toast.makeText(context, "Falta la muestra de voz", Toast.LENGTH_SHORT).show()
                     return@Button
                 }
                 scope.launch {
@@ -267,12 +320,12 @@ fun TeCopioApp() {
                         val chunks = VoiceEngine.splitText(textInput, 320)
                         val wavParts = ArrayList<ByteArray>()
                         for (i in chunks.indices) {
-                            progressText = "Clonando bloque ${i + 1} de ${chunks.size} (${if (selectedEngine == "FISH") "Fish Audio" else "Hugging Face"})..."
+                            progressText = "Procesando bloque ${i + 1} de ${chunks.size}..."
                             progressFraction = i.toFloat() / chunks.size
-                            val audioBytes = if (selectedEngine == "FISH") {
-                                VoiceEngine.generateFishChunk(fishKey, sample, refText, chunks[i])
-                            } else {
-                                VoiceEngine.generateHfChunk(hfSpaceUrl, hfToken, sample, refText, chunks[i])
+                            val audioBytes = when (selectedEngine) {
+                                "LOCAL" -> VoiceEngine.generateLocalTtsChunk(context, chunks[i])
+                                "FISH" -> VoiceEngine.generateFishChunk(fishKey, sample!!, refText, chunks[i])
+                                else -> VoiceEngine.generateHfChunk(hfSpaceUrl, hfToken, sample!!, refText, chunks[i])
                             }
                             wavParts.add(audioBytes)
                         }
@@ -290,7 +343,13 @@ fun TeCopioApp() {
             enabled = !isGenerating,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8)),
             modifier = Modifier.fillMaxWidth().height(52.dp)
-        ) { Text(if (isGenerating) "PROCESANDO..." else "CLONAR VOZ AHORA", color = Color.Black, fontWeight = FontWeight.ExtraBold) }
+        ) {
+            Text(
+                if (isGenerating) "PROCESANDO..." else if (selectedEngine == "LOCAL") "GENERAR AUDIO AHORA" else "CLONAR VOZ AHORA",
+                color = Color.Black,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
 
         if (isGenerating || progressText.isNotEmpty()) {
             if (isGenerating) LinearProgressIndicator(progress = { progressFraction }, modifier = Modifier.fillMaxWidth())
