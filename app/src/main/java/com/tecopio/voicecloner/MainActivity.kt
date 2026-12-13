@@ -63,7 +63,11 @@ fun TeCopioApp() {
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("tecopio_prefs", Context.MODE_PRIVATE) }
 
-    var apiKey by remember { mutableStateOf(prefs.getString("cartesia_key", "") ?: "") }
+    var selectedEngine by remember { mutableStateOf(prefs.getString("engine", "FISH") ?: "FISH") }
+    var fishKey by remember { mutableStateOf(prefs.getString("fish_key", "") ?: "") }
+    var hfToken by remember { mutableStateOf(prefs.getString("hf_token", "") ?: "") }
+    var hfSpaceUrl by remember { mutableStateOf(prefs.getString("hf_url", "https://hf.space") ?: "https://hf.space") }
+
     var showSettings by remember { mutableStateOf(false) }
     var refAudioFile by remember { mutableStateOf(null as File?) }
     var refAudioName by remember { mutableStateOf("Sin muestra seleccionada") }
@@ -96,20 +100,38 @@ fun TeCopioApp() {
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("API Key de Cartesia AI") },
+            title = { Text("Claves de Clonación") },
             text = {
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it.trim() },
-                    placeholder = { Text("Pega aquí tu clave sk_car_...") },
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = fishKey,
+                        onValueChange = { fishKey = it.trim() },
+                        label = { Text("API Key de Fish Audio") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = hfToken,
+                        onValueChange = { hfToken = it.trim() },
+                        label = { Text("Token de Hugging Face (hf_...)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = hfSpaceUrl,
+                        onValueChange = { hfSpaceUrl = it.trim() },
+                        label = { Text("URL Space Hugging Face") },
+                        singleLine = true
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
-                    prefs.edit().putString("cartesia_key", apiKey.trim()).apply()
+                    prefs.edit()
+                        .putString("fish_key", fishKey.trim())
+                        .putString("hf_token", hfToken.trim())
+                        .putString("hf_url", hfSpaceUrl.trim())
+                        .apply()
                     showSettings = false
-                    Toast.makeText(context, "API Key guardada", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Claves guardadas", Toast.LENGTH_SHORT).show()
                 }) { Text("Guardar") }
             }
         )
@@ -122,13 +144,47 @@ fun TeCopioApp() {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("TE COPIO", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8))
-                Text("Clonador de Voz IA • 8,000 caracteres", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                Text("Clonador Dual • 8,000 caracteres", fontSize = 12.sp, color = Color(0xFF94A3B8))
             }
             IconButton(onClick = { showSettings = true }) {
                 Icon(Icons.Default.Settings, contentDescription = "Ajustes", tint = Color(0xFF38BDF8))
             }
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    selectedEngine = "FISH"
+                    prefs.edit().putString("engine", "FISH").apply()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedEngine == "FISH") Color(0xFF38BDF8) else Color(0xFF1E293B)
+                ),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    "Fish Audio",
+                    color = if (selectedEngine == "FISH") Color.Black else Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Button(
+                onClick = {
+                    selectedEngine = "HF"
+                    prefs.edit().putString("engine", "HF").apply()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedEngine == "HF") Color(0xFF38BDF8) else Color(0xFF1E293B)
+                ),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    "Hugging Face",
+                    color = if (selectedEngine == "HF") Color.Black else Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("1. Muestra de Voz (6 a 15 seg)", fontWeight = FontWeight.Bold)
@@ -166,9 +222,10 @@ fun TeCopioApp() {
                     ) { Text(if (isRecording) "Detener" else "Grabar", color = Color.Black, fontWeight = FontWeight.Bold) }
                     OutlinedButton(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.weight(1f)) { Text("Subir Audio") }
                 }
-                OutlinedTextField(value = refText, onValueChange = { refText = it }, label = { Text("Texto de la muestra (Opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = refText, onValueChange = { refText = it }, label = { Text("Texto de la muestra (Recomendado)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         }
+
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -194,9 +251,9 @@ fun TeCopioApp() {
         Button(
             onClick = {
                 val sample = refAudioFile
-                if (apiKey.isBlank()) {
+                if (selectedEngine == "FISH" && fishKey.isBlank()) {
                     showSettings = true
-                    Toast.makeText(context, "Primero pega tu API Key de Cartesia", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Pega primero tu clave de Fish Audio", Toast.LENGTH_SHORT).show()
                     return@Button
                 }
                 if (sample == null || !sample.exists() || textInput.isBlank()) {
@@ -207,16 +264,17 @@ fun TeCopioApp() {
                     isGenerating = true
                     generatedAudioFile = null
                     try {
-                        progressText = "Clonando tu voz en Cartesia..."
-                        progressFraction = 0.1f
-                        val voiceId = VoiceEngine.cloneVoice(apiKey, sample)
-
-                        val chunks = VoiceEngine.splitText(textInput, 450)
+                        val chunks = VoiceEngine.splitText(textInput, 320)
                         val wavParts = ArrayList<ByteArray>()
                         for (i in chunks.indices) {
-                            progressText = "Locutando bloque ${i + 1} de ${chunks.size}..."
-                            progressFraction = 0.2f + (0.7f * (i.toFloat() / chunks.size))
-                            wavParts.add(VoiceEngine.generateChunk(apiKey, voiceId, chunks[i]))
+                            progressText = "Clonando bloque ${i + 1} de ${chunks.size} (${if (selectedEngine == "FISH") "Fish Audio" else "Hugging Face"})..."
+                            progressFraction = i.toFloat() / chunks.size
+                            val audioBytes = if (selectedEngine == "FISH") {
+                                VoiceEngine.generateFishChunk(fishKey, sample, refText, chunks[i])
+                            } else {
+                                VoiceEngine.generateHfChunk(hfSpaceUrl, hfToken, sample, refText, chunks[i])
+                            }
+                            wavParts.add(audioBytes)
                         }
                         progressText = "Uniendo audio..."
                         progressFraction = 1f
