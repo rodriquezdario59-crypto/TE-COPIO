@@ -90,8 +90,8 @@ fun TeCopioApp() {
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(context, "Activa permiso de micrófono", Toast.LENGTH_SHORT).show()
-    }    if (showSettings) {
     }
+    if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
             title = { Text("URL de Hugging Face") },
@@ -154,7 +154,6 @@ fun TeCopioApp() {
                 OutlinedTextField(value = refText, onValueChange = { refText = it }, label = { Text("Texto de la muestra (Opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         }
-
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
