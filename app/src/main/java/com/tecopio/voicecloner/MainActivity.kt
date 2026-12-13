@@ -91,6 +91,7 @@ fun TeCopioApp() {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(context, "Activa permiso de micrófono", Toast.LENGTH_SHORT).show()
     }    if (showSettings) {
+    }
         AlertDialog(
             onDismissRequest = { showSettings = false },
             title = { Text("URL de Hugging Face") },
