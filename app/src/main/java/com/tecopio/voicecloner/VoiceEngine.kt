@@ -3,11 +3,15 @@ package com.tecopio.voicecloner
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -23,7 +27,10 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.ArrayList
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 object VoiceEngine {
 
@@ -66,6 +73,60 @@ object VoiceEngine {
         }
         return result
     }
+    suspend fun generateLocalTtsChunk(
+        context: Context,
+        genText: String
+    ): ByteArray = withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { cont ->
+            val tempWav = File(context.cacheDir, "tts_${System.nanoTime()}.wav")
+            var tts: TextToSpeech? = null
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (status != TextToSpeech.SUCCESS) {
+                    tts?.shutdown()
+                    if (cont.isActive) cont.resumeWithException(Exception("No se pudo iniciar el motor de voz del celular"))
+                    return@TextToSpeech
+                }
+                tts?.language = Locale("es", "ES")
+                val uttId = "utt_${System.nanoTime()}"
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        val bytes = if (tempWav.exists()) tempWav.readBytes() else ByteArray(0)
+                        tempWav.delete()
+                        tts?.shutdown()
+                        if (cont.isActive) {
+                            if (bytes.size > 44) cont.resume(bytes)
+                            else cont.resumeWithException(Exception("El motor local generó audio vacío"))
+                        }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        tempWav.delete()
+                        tts?.shutdown()
+                        if (cont.isActive) cont.resumeWithException(Exception("Error en el motor de voz local"))
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        tempWav.delete()
+                        tts?.shutdown()
+                        if (cont.isActive) cont.resumeWithException(Exception("Error motor local ($errorCode)"))
+                    }
+                })
+                val params = Bundle()
+                val res = tts?.synthesizeToFile(genText, params, tempWav, uttId)
+                if (res != TextToSpeech.SUCCESS) {
+                    tempWav.delete()
+                    tts?.shutdown()
+                    if (cont.isActive) cont.resumeWithException(Exception("El motor elegido no permite guardar archivo"))
+                }
+            }
+            cont.invokeOnCancellation {
+                tts?.stop()
+                tts?.shutdown()
+                tempWav.delete()
+            }
+        }
+    }
+
     suspend fun generateFishChunk(
         apiKey: String,
         audioFile: File,
@@ -101,7 +162,7 @@ object VoiceEngine {
             if (!res.isSuccessful) {
                 val err = res.body?.string() ?: ""
                 if (res.code == 401) throw Exception("Clave de Fish Audio inválida.")
-                if (res.code == 402) throw Exception("Sin créditos en Fish Audio. Cambia al motor Hugging Face.")
+                if (res.code == 402) throw Exception("Sin créditos en Fish Audio. Usa Motor Celular o Hugging Face.")
                 throw Exception("Error Fish Audio (${res.code}): $err")
             }
             res.body?.bytes() ?: throw Exception("Audio vacío de Fish Audio")
@@ -152,7 +213,7 @@ object VoiceEngine {
 
         val callRes = client.newCall(callBuilder.build()).execute()
         val callBody = callRes.body?.string() ?: throw Exception("Sin respuesta de HF")
-        if (!callRes.isSuccessful) throw Exception("Servidor HF ocupado (${callRes.code}). Prueba Fish Audio.")
+        if (!callRes.isSuccessful) throw Exception("Servidor HF ocupado (${callRes.code}). Prueba Motor Celular.")
         val eventId = JSONObject(callBody).getString("event_id")
 
         val resBuilder = Request.Builder().url("$cleanBase/gradio_api/call/basic_tts/$eventId").get()
@@ -160,7 +221,7 @@ object VoiceEngine {
         val sseText = client.newCall(resBuilder.build()).execute().body?.string() ?: throw Exception("Error leyendo audio HF")
 
         val dataLine = sseText.lines().lastOrNull { it.startsWith("data: ") }
-            ?: throw Exception("El servidor HF tardó demasiado. Prueba Fish Audio.")
+            ?: throw Exception("El servidor HF tardó demasiado. Prueba Motor Celular.")
         val jsonResult = JSONArray(dataLine.removePrefix("data: ").trim())
         val outAudioObj = jsonResult.getJSONObject(0)
         val downloadUrl = if (outAudioObj.has("url") && !outAudioObj.isNull("url")) {
