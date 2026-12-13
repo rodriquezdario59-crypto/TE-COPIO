@@ -1,6 +1,7 @@
 package com.tecopio.voicecloner
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -60,8 +61,9 @@ fun TeCopioApp() {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("tecopio_prefs", Context.MODE_PRIVATE) }
 
-    var serverUrl by remember { mutableStateOf("https://hf.space") }
+    var apiKey by remember { mutableStateOf(prefs.getString("cartesia_key", "") ?: "") }
     var showSettings by remember { mutableStateOf(false) }
     var refAudioFile by remember { mutableStateOf(null as File?) }
     var refAudioName by remember { mutableStateOf("Sin muestra seleccionada") }
@@ -76,7 +78,6 @@ fun TeCopioApp() {
     var generatedAudioFile by remember { mutableStateOf(null as File?) }
     var isPlaying by remember { mutableStateOf(false) }
     var mediaPlayer by remember { mutableStateOf(null as MediaPlayer?) }
-
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let {
             val tempFile = File(context.cacheDir, "ref_${System.currentTimeMillis()}.wav")
@@ -91,12 +92,26 @@ fun TeCopioApp() {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(context, "Activa permiso de micrófono", Toast.LENGTH_SHORT).show()
     }
+
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("URL de Hugging Face") },
-            text = { OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it.trim() }, singleLine = true) },
-            confirmButton = { Button(onClick = { showSettings = false }) { Text("Guardar") } }
+            title = { Text("API Key de Cartesia AI") },
+            text = {
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it.trim() },
+                    placeholder = { Text("Pega aquí tu clave sk_car_...") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    prefs.edit().putString("cartesia_key", apiKey.trim()).apply()
+                    showSettings = false
+                    Toast.makeText(context, "API Key guardada", Toast.LENGTH_SHORT).show()
+                }) { Text("Guardar") }
+            }
         )
     }
 
@@ -179,6 +194,11 @@ fun TeCopioApp() {
         Button(
             onClick = {
                 val sample = refAudioFile
+                if (apiKey.isBlank()) {
+                    showSettings = true
+                    Toast.makeText(context, "Primero pega tu API Key de Cartesia", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
                 if (sample == null || !sample.exists() || textInput.isBlank()) {
                     Toast.makeText(context, "Falta la muestra de voz o el texto", Toast.LENGTH_SHORT).show()
                     return@Button
@@ -187,12 +207,16 @@ fun TeCopioApp() {
                     isGenerating = true
                     generatedAudioFile = null
                     try {
-                        val chunks = VoiceEngine.splitText(textInput, 280)
+                        progressText = "Clonando tu voz en Cartesia..."
+                        progressFraction = 0.1f
+                        val voiceId = VoiceEngine.cloneVoice(apiKey, sample)
+
+                        val chunks = VoiceEngine.splitText(textInput, 450)
                         val wavParts = ArrayList<ByteArray>()
                         for (i in chunks.indices) {
-                            progressText = "Clonando bloque ${i + 1} de ${chunks.size}..."
-                            progressFraction = i.toFloat() / chunks.size
-                            wavParts.add(VoiceEngine.generateChunk(serverUrl, sample, refText, chunks[i]))
+                            progressText = "Locutando bloque ${i + 1} de ${chunks.size}..."
+                            progressFraction = 0.2f + (0.7f * (i.toFloat() / chunks.size))
+                            wavParts.add(VoiceEngine.generateChunk(apiKey, voiceId, chunks[i]))
                         }
                         progressText = "Uniendo audio..."
                         progressFraction = 1f
