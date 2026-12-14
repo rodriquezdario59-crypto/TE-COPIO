@@ -31,7 +31,6 @@ import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.ArrayList
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -90,7 +89,6 @@ object VoiceEngine {
                     if (cont.isActive) cont.resumeWithException(Exception("No se pudo iniciar el motor de voz del celular"))
                     return@TextToSpeech
                 }
-                tts?.language = Locale("es", "ES")
                 val uttId = "utt_${System.nanoTime()}"
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
