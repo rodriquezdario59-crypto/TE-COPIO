@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +67,9 @@ fun TeCopioApp() {
 
     val defaultHfUrl = "https://" + "jpgallegoar-spanish-f5.hf.space"
     var selectedEngine by remember { mutableStateOf(prefs.getString("engine", "LOCAL") ?: "LOCAL") }
+    var selectedTtsEngine by remember { mutableStateOf(prefs.getString("tts_engine", null)) }
+    var ttsEngines by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var ttsEngineMenuExpanded by remember { mutableStateOf(false) }
     var fishKey by remember { mutableStateOf(prefs.getString("fish_key", "") ?: "") }
     var hfToken by remember { mutableStateOf(prefs.getString("hf_token", "") ?: "") }
     var hfSpaceUrl by remember { mutableStateOf(prefs.getString("hf_url", defaultHfUrl) ?: defaultHfUrl) }
@@ -85,6 +89,27 @@ fun TeCopioApp() {
     var generatedAudioFile by remember { mutableStateOf(null as File?) }
     var isPlaying by remember { mutableStateOf(false) }
     var mediaPlayer by remember { mutableStateOf(null as MediaPlayer?) }
+
+    DisposableEffect(context) {
+        var active = true
+        var tts: TextToSpeech? = null
+        tts = TextToSpeech(context.applicationContext) { status ->
+            if (active) {
+                ttsEngines = if (status == TextToSpeech.SUCCESS) {
+                    tts?.engines?.map { engine -> engine.name to engine.label.toString() }.orEmpty()
+                } else {
+                    emptyList()
+                }
+            }
+            tts?.shutdown()
+            tts = null
+        }
+        onDispose {
+            active = false
+            tts?.shutdown()
+        }
+    }
+
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let {
             val tempFile = File(context.cacheDir, "ref_${System.currentTimeMillis()}.wav")
@@ -246,6 +271,45 @@ fun TeCopioApp() {
                         color = Color(0xFF94A3B8)
                     )
                     OutlinedButton(
+                        onClick = { ttsEngineMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val selectedTtsEngineLabel = ttsEngines.orEmpty().firstOrNull { it.first == selectedTtsEngine }?.second
+                            ?: if (selectedTtsEngine == null) "Predeterminado del sistema" else "Motor no disponible"
+                        Text("Motor TTS: $selectedTtsEngineLabel")
+                    }
+                    DropdownMenu(
+                        expanded = ttsEngineMenuExpanded,
+                        onDismissRequest = { ttsEngineMenuExpanded = false },
+                        modifier = Modifier.fillMaxWidth(0.9f)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Predeterminado del sistema") },
+                            onClick = {
+                                selectedTtsEngine = null
+                                prefs.edit().remove("tts_engine").apply()
+                                ttsEngineMenuExpanded = false
+                            }
+                        )
+                        ttsEngines.orEmpty().forEach { (engineName, engineLabel) ->
+                            DropdownMenuItem(
+                                text = { Text(engineLabel) },
+                                onClick = {
+                                    selectedTtsEngine = engineName
+                                    prefs.edit().putString("tts_engine", engineName).apply()
+                                    ttsEngineMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                    if (ttsEngines?.isEmpty() == true) {
+                        Text(
+                            "No se detectaron motores TTS instalados.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+                    OutlinedButton(
                         onClick = {
                             try {
                                 context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
@@ -366,7 +430,7 @@ fun TeCopioApp() {
                                 progressText = "Procesando bloque ${i + 1} de ${chunks.size}..."
                                 progressFraction = i.toFloat() / chunks.size
                                 val audioBytes = when (selectedEngine) {
-                                    "LOCAL" -> VoiceEngine.generateLocalTtsChunk(context, chunks[i])
+                                    "LOCAL" -> VoiceEngine.generateLocalTtsChunk(context, chunks[i], selectedTtsEngine)
                                     "FISH" -> VoiceEngine.generateFishChunk(fishKey, sample!!, refText, chunks[i])
                                     else -> VoiceEngine.generateHfChunk(hfSpaceUrl, hfToken, sample!!, refText, chunks[i])
                                 }

@@ -78,48 +78,54 @@ object VoiceEngine {
     }
     suspend fun generateLocalTtsChunk(
         context: Context,
-        genText: String
+        genText: String,
+        engineName: String? = null
     ): ByteArray = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { cont ->
             val tempWav = File(context.cacheDir, "tts_${System.nanoTime()}.wav")
             var tts: TextToSpeech? = null
-            tts = TextToSpeech(context.applicationContext) { status ->
+            val onInitialized: (Int) -> Unit = { status ->
                 if (status != TextToSpeech.SUCCESS) {
                     tts?.shutdown()
                     if (cont.isActive) cont.resumeWithException(Exception("No se pudo iniciar el motor de voz del celular"))
-                    return@TextToSpeech
-                }
-                val uttId = "utt_${System.nanoTime()}"
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        val bytes = if (tempWav.exists()) tempWav.readBytes() else ByteArray(0)
-                        tempWav.delete()
-                        tts?.shutdown()
-                        if (cont.isActive) {
-                            if (bytes.size > 44) cont.resume(bytes)
-                            else cont.resumeWithException(Exception("El motor local generó audio vacío"))
+                } else {
+                    val uttId = "utt_${System.nanoTime()}"
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            val bytes = if (tempWav.exists()) tempWav.readBytes() else ByteArray(0)
+                            tempWav.delete()
+                            tts?.shutdown()
+                            if (cont.isActive) {
+                                if (bytes.size > 44) cont.resume(bytes)
+                                else cont.resumeWithException(Exception("El motor local generó audio vacío"))
+                            }
                         }
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            tempWav.delete()
+                            tts?.shutdown()
+                            if (cont.isActive) cont.resumeWithException(Exception("Error en el motor de voz local"))
+                        }
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            tempWav.delete()
+                            tts?.shutdown()
+                            if (cont.isActive) cont.resumeWithException(Exception("Error motor local ($errorCode)"))
+                        }
+                    })
+                    val params = Bundle()
+                    val res = tts?.synthesizeToFile(genText, params, tempWav, uttId)
+                    if (res != TextToSpeech.SUCCESS) {
                         tempWav.delete()
                         tts?.shutdown()
-                        if (cont.isActive) cont.resumeWithException(Exception("Error en el motor de voz local"))
+                        if (cont.isActive) cont.resumeWithException(Exception("El motor elegido no permite guardar archivo"))
                     }
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        tempWav.delete()
-                        tts?.shutdown()
-                        if (cont.isActive) cont.resumeWithException(Exception("Error motor local ($errorCode)"))
-                    }
-                })
-                val params = Bundle()
-                val res = tts?.synthesizeToFile(genText, params, tempWav, uttId)
-                if (res != TextToSpeech.SUCCESS) {
-                    tempWav.delete()
-                    tts?.shutdown()
-                    if (cont.isActive) cont.resumeWithException(Exception("El motor elegido no permite guardar archivo"))
                 }
+            }
+            tts = if (engineName.isNullOrBlank()) {
+                TextToSpeech(context.applicationContext, onInitialized)
+            } else {
+                TextToSpeech(context.applicationContext, onInitialized, engineName)
             }
             cont.invokeOnCancellation {
                 tts?.stop()
