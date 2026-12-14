@@ -69,6 +69,7 @@ fun TeCopioApp() {
     var fishKey by remember { mutableStateOf(prefs.getString("fish_key", "") ?: "") }
     var hfToken by remember { mutableStateOf(prefs.getString("hf_token", "") ?: "") }
     var hfSpaceUrl by remember { mutableStateOf(prefs.getString("hf_url", defaultHfUrl) ?: defaultHfUrl) }
+    var gradioUrl by remember { mutableStateOf(prefs.getString("gradio_url", "") ?: "") }
 
     var showSettings by remember { mutableStateOf(false) }
     var refAudioFile by remember { mutableStateOf(null as File?) }
@@ -123,14 +124,23 @@ fun TeCopioApp() {
                         label = { Text("URL Space Hugging Face") },
                         singleLine = true
                     )
+                    OutlinedTextField(
+                        value = gradioUrl,
+                        onValueChange = { gradioUrl = it.trim() },
+                        label = { Text("URL base de Gradio") },
+                        placeholder = { Text("https://gradio.live") },
+                        singleLine = true
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
+                    gradioUrl = gradioUrl.trim().trimEnd('/')
                     prefs.edit()
                         .putString("fish_key", fishKey.trim())
                         .putString("hf_token", hfToken.trim())
                         .putString("hf_url", hfSpaceUrl.trim())
+                        .putString("gradio_url", gradioUrl)
                         .apply()
                     showSettings = false
                     Toast.makeText(context, "Configuración guardada", Toast.LENGTH_SHORT).show()
@@ -146,7 +156,7 @@ fun TeCopioApp() {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("TE COPIO", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF38BDF8))
-                Text("3 Motores • Hasta 8,000 caracteres", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                Text("4 Motores • Hasta 8,000 caracteres", fontSize = 12.sp, color = Color(0xFF94A3B8))
             }
             IconButton(onClick = { showSettings = true }) {
                 Icon(Icons.Default.Settings, contentDescription = "Ajustes", tint = Color(0xFF38BDF8))
@@ -208,6 +218,22 @@ fun TeCopioApp() {
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+        Button(
+            onClick = {
+                selectedEngine = "GRADIO"
+                prefs.edit().putString("engine", "GRADIO").apply()
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (selectedEngine == "GRADIO") Color(0xFF38BDF8) else Color(0xFF1E293B)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Gradio",
+                color = if (selectedEngine == "GRADIO") Color.Black else Color.White,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         if (selectedEngine == "LOCAL") {
@@ -305,6 +331,11 @@ fun TeCopioApp() {
                     Toast.makeText(context, "Pega primero tu clave de Fish Audio", Toast.LENGTH_SHORT).show()
                     return@Button
                 }
+                if (selectedEngine == "GRADIO" && gradioUrl.isBlank()) {
+                    showSettings = true
+                    Toast.makeText(context, "Configura primero la URL base de Gradio", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
                 if (textInput.isBlank()) {
                     Toast.makeText(context, "Escribe primero el texto a locutar", Toast.LENGTH_SHORT).show()
                     return@Button
@@ -317,21 +348,34 @@ fun TeCopioApp() {
                     isGenerating = true
                     generatedAudioFile = null
                     try {
-                        val chunks = VoiceEngine.splitText(textInput, 320)
-                        val wavParts = ArrayList<ByteArray>()
-                        for (i in chunks.indices) {
-                            progressText = "Procesando bloque ${i + 1} de ${chunks.size}..."
-                            progressFraction = i.toFloat() / chunks.size
-                            val audioBytes = when (selectedEngine) {
-                                "LOCAL" -> VoiceEngine.generateLocalTtsChunk(context, chunks[i])
-                                "FISH" -> VoiceEngine.generateFishChunk(fishKey, sample!!, refText, chunks[i])
-                                else -> VoiceEngine.generateHfChunk(hfSpaceUrl, hfToken, sample!!, refText, chunks[i])
+                        if (selectedEngine == "GRADIO") {
+                            progressText = "Clonando voz..."
+                            progressFraction = 0.1f
+                            val audioBytes = VoiceEngine.generateGradioAudio(
+                                gradioUrl,
+                                sample!!,
+                                refText,
+                                textInput
+                            )
+                            generatedAudioFile = File(context.cacheDir, "TE_COPIO_${System.currentTimeMillis()}.wav")
+                                .apply { writeBytes(audioBytes) }
+                        } else {
+                            val chunks = VoiceEngine.splitText(textInput, 320)
+                            val wavParts = ArrayList<ByteArray>()
+                            for (i in chunks.indices) {
+                                progressText = "Procesando bloque ${i + 1} de ${chunks.size}..."
+                                progressFraction = i.toFloat() / chunks.size
+                                val audioBytes = when (selectedEngine) {
+                                    "LOCAL" -> VoiceEngine.generateLocalTtsChunk(context, chunks[i])
+                                    "FISH" -> VoiceEngine.generateFishChunk(fishKey, sample!!, refText, chunks[i])
+                                    else -> VoiceEngine.generateHfChunk(hfSpaceUrl, hfToken, sample!!, refText, chunks[i])
+                                }
+                                wavParts.add(audioBytes)
                             }
-                            wavParts.add(audioBytes)
+                            progressText = "Uniendo audio..."
+                            progressFraction = 1f
+                            generatedAudioFile = VoiceEngine.mergeWavs(context, wavParts)
                         }
-                        progressText = "Uniendo audio..."
-                        progressFraction = 1f
-                        generatedAudioFile = VoiceEngine.mergeWavs(context, wavParts)
                         progressText = "¡Audio listo!"
                     } catch (e: Exception) {
                         progressText = "Error: ${e.message}"
@@ -381,6 +425,16 @@ fun TeCopioApp() {
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
                             modifier = Modifier.weight(1f)
                         ) { Text("Guardar WAV", color = Color.Black, fontWeight = FontWeight.Bold) }
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    VoiceEngine.shareAudio(context, file)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "No se pudo compartir el audio: ${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Compartir") }
                     }
                 }
             }
