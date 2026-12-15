@@ -14,13 +14,13 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -39,7 +39,7 @@ object VoiceEngine {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
+        .readTimeout(240, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
@@ -76,6 +76,7 @@ object VoiceEngine {
         }
         return result
     }
+
     suspend fun generateLocalTtsChunk(
         context: Context,
         genText: String,
@@ -157,12 +158,11 @@ object VoiceEngine {
             put("normalize", true)
         }
 
-        val fishUrl = "https://" + "api.fish.audio/v1/tts"
         val req = Request.Builder()
-            .url(fishUrl)
+            .url("https://fish.audio")
             .addHeader("Authorization", "Bearer $cleanKey")
             .addHeader("Content-Type", "application/json")
-            .addHeader("model", "s2-pro")
+            .addHeader("model", "speech-1.5")
             .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
@@ -170,12 +170,13 @@ object VoiceEngine {
             if (!res.isSuccessful) {
                 val err = res.body?.string() ?: ""
                 if (res.code == 401) throw Exception("Clave de Fish Audio inválida.")
-                if (res.code == 402) throw Exception("Sin créditos en Fish Audio. Usa Motor Celular o Hugging Face.")
+                if (res.code == 402) throw Exception("Sin créditos en Fish Audio. Usa Hugging Face o Gradio.")
                 throw Exception("Error Fish Audio (${res.code}): $err")
             }
             res.body?.bytes() ?: throw Exception("Audio vacío de Fish Audio")
         }
     }
+
     suspend fun generateHfChunk(
         spaceUrl: String,
         hfToken: String,
@@ -194,10 +195,11 @@ object VoiceEngine {
         val upBuilder = Request.Builder().url("$cleanBase/gradio_api/upload").post(uploadBody)
         if (cleanToken.isNotEmpty()) upBuilder.addHeader("Authorization", "Bearer $cleanToken")
 
-        val uploadRes = client.newCall(upBuilder.build()).execute()
-        val uploadJsonStr = uploadRes.body?.string() ?: throw Exception("Error subiendo audio a HF")
-        if (!uploadRes.isSuccessful) throw Exception("Fallo subida HF (${uploadRes.code})")
-        val uploadedPath = JSONArray(uploadJsonStr).getString(0)
+        val uploadedPath = client.newCall(upBuilder.build()).execute().use { uploadRes ->
+            val uploadJsonStr = uploadRes.body?.string() ?: throw Exception("Error subiendo audio a HF")
+            if (!uploadRes.isSuccessful) throw Exception("Fallo subida HF (${uploadRes.code}): $uploadJsonStr")
+            JSONArray(uploadJsonStr).getString(0)
+        }
 
         val fileObj = JSONObject().apply {
             put("path", uploadedPath)
@@ -219,277 +221,16 @@ object VoiceEngine {
             .post(payload.toRequestBody("application/json".toMediaType()))
         if (cleanToken.isNotEmpty()) callBuilder.addHeader("Authorization", "Bearer $cleanToken")
 
-        val callRes = client.newCall(callBuilder.build()).execute()
-        val callBody = callRes.body?.string() ?: throw Exception("Sin respuesta de HF")
-        if (!callRes.isSuccessful) throw Exception("Servidor HF ocupado (${callRes.code}). Prueba Motor Celular.")
-        val eventId = JSONObject(callBody).getString("event_id")
+        val eventId = client.newCall(callBuilder.build()).execute().use { callRes ->
+            val callBody = callRes.body?.string() ?: throw Exception("Sin respuesta de HF")
+            if (!callRes.isSuccessful) throw Exception("Servidor HF rechazó (${callRes.code}): $callBody")
+            JSONObject(callBody).getString("event_id")
+        }
 
         val resBuilder = Request.Builder().url("$cleanBase/gradio_api/call/basic_tts/$eventId").get()
         if (cleanToken.isNotEmpty()) resBuilder.addHeader("Authorization", "Bearer $cleanToken")
-        val sseText = client.newCall(resBuilder.build()).execute().body?.string() ?: throw Exception("Error leyendo audio HF")
-
-        val dataLine = sseText.lines().lastOrNull { it.startsWith("data: ") }
-            ?: throw Exception("El servidor HF tardó demasiado. Prueba Motor Celular.")
-        val jsonResult = JSONArray(dataLine.removePrefix("data: ").trim())
-        val outAudioObj = jsonResult.getJSONObject(0)
-        val downloadUrl = if (outAudioObj.has("url") && !outAudioObj.isNull("url")) {
-            outAudioObj.getString("url")
-        } else {
-            "$cleanBase/gradio_api/file=${outAudioObj.getString("path")}"
+        val sseText = client.newCall(resBuilder.build()).execute().use { res ->
+            res.body?.string() ?: throw Exception("Error leyendo audio HF")
         }
 
-        val dlBuilder = Request.Builder().url(downloadUrl).get()
-        if (cleanToken.isNotEmpty()) dlBuilder.addHeader("Authorization", "Bearer $cleanToken")
-        client.newCall(dlBuilder.build()).execute().body?.bytes() ?: throw Exception("Audio vacío")
-    }
-
-    suspend fun generateGradioAudio(
-        baseUrl: String,
-        audioFile: File,
-        refText: String,
-        genText: String
-    ): ByteArray = withContext(Dispatchers.IO) {
-        val cleanBase = baseUrl.trim().trimEnd('/')
-        val base = cleanBase.toHttpUrlOrNull()
-            ?: throw Exception("La URL de Gradio no es válida. Usa una URL completa que empiece con https:// o http://.")
-        if (base.query != null || base.fragment != null) {
-            throw Exception("La URL base de Gradio no debe incluir parámetros ni fragmentos.")
-        }
-
-        try {
-            val uploadBody = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("files", audioFile.name, audioFile.asRequestBody("application/octet-stream".toMediaType()))
-                .build()
-            val uploadRequest = Request.Builder()
-                .url("$cleanBase/upload")
-                .post(uploadBody)
-                .build()
-            val uploadedPath = client.newCall(uploadRequest).execute().use { response ->
-                val responseBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw Exception("Gradio no pudo subir la muestra (${response.code}). Comprueba la URL y que el servidor esté activo.")
-                }
-                try {
-                    JSONArray(responseBody).getString(0)
-                } catch (e: Exception) {
-                    throw Exception("Gradio respondió con una ruta de audio no válida.", e)
-                }
-            }
-
-            val payload = JSONObject().put(
-                "data",
-                JSONArray()
-                    .put(JSONObject().put("path", uploadedPath))
-                    .put(refText)
-                    .put(genText)
-                    .put(1.0)
-            )
-            val callRequest = Request.Builder()
-                .url("$cleanBase/call/clonar")
-                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-            val eventId = client.newCall(callRequest).execute().use { response ->
-                val responseBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw Exception("Gradio rechazó la clonación (${response.code}). Comprueba que exista la API /call/clonar.")
-                }
-                try {
-                    JSONObject(responseBody).getString("event_id")
-                } catch (e: Exception) {
-                    throw Exception("Gradio no devolvió el identificador del trabajo.", e)
-                }
-            }
-
-            val eventRequest = Request.Builder()
-                .url("$cleanBase/call/clonar/${eventId.encodeUrlPathSegment()}")
-                .get()
-                .build()
-            val resultData = client.newCall(eventRequest).execute().use { response ->
-                val responseBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw Exception("No se pudo obtener el resultado de Gradio (${response.code}). El evento puede haber caducado; inténtalo de nuevo.")
-                }
-                parseGradioEvent(responseBody)
-            }
-            val file = findGradioFile(resultData)
-                ?: throw Exception("Gradio terminó sin devolver un archivo WAV.")
-            val downloadUrl = file.url?.let { base.resolve(it)?.toString() }
-                ?: "$cleanBase/file=${file.path}"
-            val downloadRequest = Request.Builder().url(downloadUrl).get().build()
-            client.newCall(downloadRequest).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw Exception("No se pudo descargar el WAV de Gradio (${response.code}). El archivo puede haber caducado.")
-                }
-                response.body?.bytes()?.takeIf { it.isNotEmpty() }
-                    ?: throw Exception("Gradio devolvió un archivo de audio vacío.")
-            }
-        } catch (e: SocketTimeoutException) {
-            throw Exception("Gradio tardó demasiado en responder. Comprueba el servidor e inténtalo de nuevo.", e)
-        } catch (e: IOException) {
-            throw Exception("No se pudo conectar con Gradio. Revisa la URL base y que el servidor esté disponible.", e)
-        }
-    }
-
-    private data class GradioFile(val path: String, val url: String?)
-
-    private fun parseGradioEvent(eventStream: String): Any {
-        var result: Any? = null
-        val eventLines = ArrayList<String>()
-        fun consumeEvent() {
-            if (eventLines.isEmpty()) return
-            val eventName = eventLines.firstOrNull { it.startsWith("event:") }
-                ?.substringAfter("event:")?.trim()
-            val data = eventLines.filter { it.startsWith("data:") }
-                .joinToString("\n") { it.substringAfter("data:").trim() }
-            eventLines.clear()
-            if (eventName == "error") {
-                throw Exception("Gradio informó un error al clonar la voz: $data")
-            }
-            if (data.isBlank() || data == "[DONE]" || data == "null") return
-            try {
-                result = when {
-                    data.startsWith("[") -> JSONArray(data)
-                    data.startsWith("{") -> JSONObject(data).also { response ->
-                        val error = response.optString("error").takeIf { it.isNotBlank() && it != "null" }
-                        if (error != null) throw Exception("Gradio informó un error al clonar la voz: $error")
-                    }
-                    else -> result
-                }
-            } catch (e: org.json.JSONException) {
-                if (eventName == "complete") {
-                    throw Exception("Gradio devolvió un resultado ilegible.")
-                }
-            }
-        }
-        eventStream.lineSequence().forEach { line ->
-            if (line.isBlank()) consumeEvent() else eventLines.add(line)
-        }
-        consumeEvent()
-        return result ?: throw Exception("Gradio no devolvió el audio final. El evento pudo haber caducado.")
-    }
-
-    private fun findGradioFile(value: Any): GradioFile? {
-        return when (value) {
-            is JSONArray -> (0 until value.length())
-                .asSequence()
-                .mapNotNull { findGradioFile(value.get(it)) }
-                .firstOrNull()
-            is JSONObject -> {
-                val path = value.optString("path").takeIf { it.isNotBlank() && it != "null" }
-                val url = value.optString("url").takeIf { it.isNotBlank() && it != "null" }
-                if (path != null || url != null) GradioFile(path ?: url!!, url)
-                else value.keys().asSequence().mapNotNull { findGradioFile(value.get(it)) }.firstOrNull()
-            }
-            is String -> value.takeIf { it.endsWith(".wav", ignoreCase = true) }
-                ?.let { GradioFile(it, if (it.startsWith("http://") || it.startsWith("https://")) it else null) }
-            else -> null
-        }
-    }
-
-    private fun String.encodeUrlPathSegment(): String =
-        toByteArray(Charsets.UTF_8).joinToString("") { byte ->
-            val char = byte.toInt() and 0xff
-            if (char in 'a'.code..'z'.code || char in 'A'.code..'Z'.code ||
-                char in '0'.code..'9'.code || char in "-._~".map { it.code }
-            ) char.toChar().toString() else "%%%02X".format(char)
-        }
-
-    fun mergeWavs(context: Context, wavParts: ArrayList<ByteArray>): File {
-        val outFile = File(context.cacheDir, "TE_COPIO_${System.currentTimeMillis()}.wav")
-        if (wavParts.size == 1) {
-            outFile.writeBytes(wavParts[0])
-            return outFile
-        }
-        val pcmStream = ByteArrayOutputStream()
-        var sampleRate = 24000
-        var numChannels: Short = 1
-        var bitsPerSample: Short = 16
-        for (i in wavParts.indices) {
-            val wav = wavParts[i]
-            if (wav.size <= 44) continue
-            if (i == 0) {
-                val header = ByteBuffer.wrap(wav, 0, 44).order(ByteOrder.LITTLE_ENDIAN)
-                numChannels = header.getShort(22)
-                sampleRate = header.getInt(24)
-                bitsPerSample = header.getShort(34)
-            }
-            val dataPos = findDataOffset(wav)
-            if (dataPos > 0 && dataPos < wav.size) {
-                pcmStream.write(wav, dataPos, wav.size - dataPos)
-            }
-        }
-        val pcmData = pcmStream.toByteArray()
-        val byteRate = sampleRate * numChannels * (bitsPerSample / 8)
-        val blockAlign = (numChannels * (bitsPerSample / 8)).toShort()
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray())
-            putInt(36 + pcmData.size)
-            put("WAVE".toByteArray())
-            put("fmt ".toByteArray())
-            putInt(16)
-            putShort(1)
-            putShort(numChannels)
-            putInt(sampleRate)
-            putInt(byteRate)
-            putShort(blockAlign)
-            putShort(bitsPerSample)
-            put("data".toByteArray())
-            putInt(pcmData.size)
-        }
-        FileOutputStream(outFile).use { fos ->
-            fos.write(header.array())
-            fos.write(pcmData)
-        }
-        return outFile
-    }
-
-    private fun findDataOffset(wav: ByteArray): Int {
-        for (i in 12 until wav.size - 8) {
-            if (wav[i] == 'd'.code.toByte() && wav[i + 1] == 'a'.code.toByte() &&
-                wav[i + 2] == 't'.code.toByte() && wav[i + 3] == 'a'.code.toByte()
-            ) return i + 8
-        }
-        return 44
-    }
-
-    fun saveToDownloads(context: Context, sourceFile: File) {
-        val fileName = "TE_COPIO_${System.currentTimeMillis()}.wav"
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, "audio/wav")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                uri?.let {
-                    context.contentResolver.openOutputStream(it)?.use { out ->
-                        sourceFile.inputStream().use { input -> input.copyTo(out) }
-                    }
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                val dest = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), fileName)
-                sourceFile.copyTo(dest, overwrite = true)
-            }
-            Toast.makeText(context, "Guardado en Descargas: $fileName", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(context, "Error guardando: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun shareAudio(context: Context, sourceFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            sourceFile
-        )
-        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "audio/wav"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(android.content.Intent.createChooser(shareIntent, "Compartir audio"))
-    }
-}
+        val resultData = parseGradioEvent(sseText)
