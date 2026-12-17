@@ -129,7 +129,7 @@
     </button>
     <div id="status">Listo • 100% Gratis e Ilimitado</div>
   </div>
-  <div id="resultCard" class="card hidden">
+    <div id="resultCard" class="card hidden">
     <label>Vista Previa del Audio</label>
     <audio id="audioPlayer" controls></audio>
     <button class="main-btn btn-download" onclick="downloadAudio()">
@@ -140,24 +140,6 @@
   <script>
     let currentAudioBase64 = null;
 
-    function uuid() {
-      return 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, () =>
-        Math.floor(Math.random() * 16).toString(16)
-      );
-    }
-
-    function escapeXml(unsafe) {
-      return unsafe.replace(/[<>&'"]/g, (c) => {
-        switch (c) {
-          case '<': return '&lt;';
-          case '>': return '&gt;';
-          case '&': return '&amp;';
-          case '\'': return '&apos;';
-          case '"': return '&quot;';
-        }
-      });
-    }
-
     function blobToDataURL(blob) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -167,70 +149,41 @@
       });
     }
 
-    function synthesizeEdgeTTS(text, voice, rate, pitch) {
-      return new Promise((resolve, reject) => {
-        const h1 = 'speech.platform.' + 'bing.com';
-        const p1 = '/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-        const reqId = uuid();
-        const ws = new WebSocket('wss://' + h1 + p1 + '&ConnectionId=' + reqId);
-        ws.binaryType = 'arraybuffer';
+    async function fetchAudioWithFallback(text, voice, rate, pitch) {
+      // Servidor 1: Puente HTTP Edge-TTS (Compatible con WebView Android, sin API Key)
+      const h1 = 'edge-tts.' + 'deno.dev';
+      const url1 = `https://${h1}/api/tts?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}&rate=${encodeURIComponent(rate)}&pitch=${encodeURIComponent(pitch)}`;
 
-        const audioChunks = [];
-        let completed = false;
+      try {
+        const res1 = await fetch(url1);
+        if (res1.ok) {
+          const blob = await res1.blob();
+          if (blob.size > 500) return blob;
+        }
+      } catch (e) {}
 
-        ws.onopen = () => {
-          const ts = new Date().toString();
-          const configMsg =
-            `X-Timestamp:${ts}\r\n` +
-            `Content-Type:application/json; charset=utf-8\r\n` +
-            `Path:speech.config\r\n\r\n` +
-            `{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`;
-          ws.send(configMsg);
+      // Servidor 2 (Respaldo automático): StreamElements Neural/Polly en Español
+      const fallbackMap = {
+        'es-VE-SebastianNeural': 'Miguel',
+        'es-CO-GonzaloNeural': 'Miguel',
+        'es-MX-JorgeNeural': 'Enrique',
+        'es-AR-TomasNeural': 'Miguel',
+        'es-ES-AlvaroNeural': 'Enrique',
+        'es-US-AlonsoNeural': 'Miguel',
+        'es-CL-LorenzoNeural': 'Miguel',
+        'es-PE-AlexNeural': 'Miguel',
+        'es-EC-LuisNeural': 'Miguel',
+        'es-BO-MarceloNeural': 'Miguel',
+        'es-CR-JuanNeural': 'Miguel',
+        'es-UY-MateoNeural': 'Miguel'
+      };
+      const seVoice = fallbackMap[voice] || 'Conchita';
+      const h2 = 'api.streamelements.' + 'com';
+      const url2 = `https://${h2}/kappa/v2/speech?voice=${seVoice}&text=${encodeURIComponent(text)}`;
 
-          const lang = voice.split('-').slice(0, 2).join('-');
-          const ssml =
-            `<speak version='1.0' xmlns='http://w3.org' xml:lang='${lang}'>` +
-            `<voice name='${voice}'>` +
-            `<prosody pitch='${pitch}' rate='${rate}' volume='+0%'>${escapeXml(text)}</prosody>` +
-            `</voice></speak>`;
-
-          const ssmlMsg =
-            `X-RequestId:${reqId}\r\n` +
-            `Content-Type:application/ssml+xml\r\n` +
-            `X-Timestamp:${ts}Z\r\n` +
-            `Path:ssml\r\n\r\n` +
-            ssml;
-          ws.send(ssmlMsg);
-        };
-
-        ws.onmessage = (event) => {
-          if (typeof event.data === 'string') {
-            if (event.data.includes('Path:turn.end')) {
-              completed = true;
-              ws.close();
-              const blob = new Blob(audioChunks, { type: 'audio/mpeg' });
-              resolve(blob);
-            }
-          } else if (event.data instanceof ArrayBuffer) {
-            const view = new DataView(event.data);
-            const headerLen = view.getUint16(0);
-            if (event.data.byteLength > headerLen + 2) {
-              const audioData = event.data.slice(headerLen + 2);
-              audioChunks.push(audioData);
-            }
-          }
-        };
-
-        ws.onerror = () => {
-          if (!completed) reject(new Error('No se pudo conectar al servidor de voz. Revisa tu internet.'));
-        };
-
-        ws.onclose = () => {
-          if (!completed && audioChunks.length === 0) {
-            reject(new Error('Conexión cerrada antes de recibir el audio. Intenta de nuevo.'));
-          }
-        };
-      });
+      const res2 = await fetch(url2);
+      if (!res2.ok) throw new Error('Servidores ocupados. Intenta de nuevo en unos segundos.');
+      return await res2.blob();
     }
 
     async function generateVoice() {
@@ -251,7 +204,7 @@
       document.getElementById('resultCard').classList.add('hidden');
 
       try {
-        const audioBlob = await synthesizeEdgeTTS(text, voice, rate, pitch);
+        const audioBlob = await fetchAudioWithFallback(text, voice, rate, pitch);
         currentAudioBase64 = await blobToDataURL(audioBlob);
 
         const player = document.getElementById('audioPlayer');
@@ -283,3 +236,5 @@
   </script>
 </body>
 </html>
+
+    
