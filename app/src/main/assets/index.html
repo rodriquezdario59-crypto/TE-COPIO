@@ -29,9 +29,9 @@
       background: linear-gradient(90deg, #818cf8, #34d399);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .btn-key-toggle {
-      background: #1e1b4b; color: #a5b4fc; border: 1px solid #3730a3;
-      padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 700;
+    .badge {
+      font-size: 0.72rem; background: #064e3b; color: #6ee7b7;
+      padding: 4px 10px; border-radius: 99px; border: 1px solid #059669; font-weight: 700;
     }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 14px;
@@ -41,15 +41,13 @@
       font-size: 0.75rem; color: var(--muted); font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px;
     }
-    input, select, textarea {
+    select, textarea {
       width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
       padding: 11px; border-radius: 10px; font-size: 0.92rem; outline: none;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
-    textarea { min-height: 115px; resize: vertical; line-height: 1.4; }
+    select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { min-height: 135px; resize: vertical; line-height: 1.45; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .key-row { display: flex; gap: 6px; align-items: center; }
-    .key-radio { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
     button.main-btn {
       border: none; border-radius: 10px; padding: 14px; font-size: 0.95rem; font-weight: 700;
       cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s;
@@ -58,7 +56,6 @@
     .btn-primary:active { transform: scale(0.98); background: var(--primary-hover); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-download { background: var(--accent); color: #022c22; }
-    .btn-save-keys { background: #334155; color: #f8fafc; padding: 10px; font-size: 0.85rem; }
     audio { width: 100%; margin-top: 6px; border-radius: 8px; }
     #status { font-size: 0.84rem; text-align: center; color: var(--muted); min-height: 20px; word-break: break-word; }
     .hidden { display: none !important; }
@@ -68,273 +65,217 @@
 
   <header>
     <h1>🎙️ StudioVoces AI</h1>
-    <button class="btn-key-toggle" onclick="toggleKeys()">🔑 API Keys (<span id="activeKeyLabel">1</span>)</button>
+    <span class="badge">✨ Ilimitado • Sin API Key</span>
   </header>
 
-  <div id="keysPanel" class="card hidden">
-    <label>Selecciona y guarda hasta 3 API Keys (Ocultas al cerrar)</label>
-    <div class="key-row">
-      <input type="radio" name="activeKey" value="1" class="key-radio" checked onchange="selectKey(1)" />
-      <input type="password" id="key1" placeholder="API Key #1 (AIzaSy...)" />
-    </div>
-    <div class="key-row">
-      <input type="radio" name="activeKey" value="2" class="key-radio" onchange="selectKey(2)" />
-      <input type="password" id="key2" placeholder="API Key #2 (Opcional)" />
-    </div>
-    <div class="key-row">
-      <input type="radio" name="activeKey" value="3" class="key-radio" onchange="selectKey(3)" />
-      <input type="password" id="key3" placeholder="API Key #3 (Opcional)" />
-    </div>
-    <button class="main-btn btn-save-keys" onclick="saveAndCloseKeys()">✅ Guardar y Ocultar Keys</button>
-  </div>
-
   <div class="card">
-    <div class="row">
-      <div>
-        <label for="voice">Voz Neuronal</label>
-        <select id="voice">
-          <optgroup label="👨 Voces de Hombre (Graves y Medias)">
-            <option value="Charon" selected>1. Charon (Hombre Profundo / Grave)</option>
-            <option value="Orus">2. Orus (Hombre Locutor / Firme)</option>
-            <option value="Fenrir">3. Fenrir (Hombre Intenso / Épico)</option>
-            <option value="Iapetus">4. Iapetus (Hombre Grave / Documental)</option>
-            <option value="Alnilam">5. Alnilam (Hombre Autoritario / Serio)</option>
-            <option value="Algenib">6. Algenib (Hombre Voz Ronca / Madura)</option>
-            <option value="Rasalgethi">7. Rasalgethi (Hombre Narrador / Claro)</option>
-            <option value="Enceladus">8. Enceladus (Hombre Suave / Cálido)</option>
-            <option value="Umbriel">9. Umbriel (Hombre Tranquilo / Pausado)</option>
-            <option value="Algieba">10. Algieba (Hombre Comercial / Fluido)</option>
-            <option value="Schedar">11. Schedar (Hombre Neutro / Equilibrado)</option>
-            <option value="Sadaltager">12. Sadaltager (Hombre Maduro / Sabio)</option>
-          </optgroup>
-          <optgroup label="👩 Voces de Mujer">
-            <option value="Kore">13. Kore (Mujer Clara / Firme)</option>
-            <option value="Aoede">14. Aoede (Mujer Melódica / Suave)</option>
-            <option value="Leda">15. Leda (Mujer Cálida / Narrativa)</option>
-            <option value="Erinome">16. Erinome (Mujer Noticias / Profesional)</option>
-            <option value="Gacrux">17. Gacrux (Mujer Madura / Documental)</option>
-            <option value="Sulafat">18. Sulafat (Mujer Comercial / Brillante)</option>
-          </optgroup>
-        </select>
-      </div>
-      <div>
-        <label for="style">Estilo / Emoción</label>
-        <select id="style">
-          <option value="natural, masculino y claro">Natural</option>
-          <option value="serio y profesional como locutor de radio o noticias">Locutor / Radio</option>
-          <option value="dramático, profundo y lleno de suspenso">Dramático / Suspenso</option>
-          <option value="alegre, dinámico y entusiasmado">Alegre / Entusiasta</option>
-          <option value="enérgico como comercial de televisión">Comercial Enérgico</option>
-          <option value="susurrando suavemente y con misterio">Susurro</option>
-          <option value="triste, reflexivo y melancólico">Melancólico</option>
-        </select>
-      </div>
+    <div>
+      <label for="voice">Voz Neuronal (Voces Reales en Español)</label>
+      <select id="voice">
+        <optgroup label="👨 Voces de Hombre (12 Reales)">
+          <option value="es-VE-SebastianNeural" selected>1. Sebastián (Venezuela 🇻🇪 - Clara / Firme)</option>
+          <option value="es-CO-GonzaloNeural">2. Gonzalo (Colombia 🇨🇴 - Profunda / Locutor)</option>
+          <option value="es-MX-JorgeNeural">3. Jorge (México 🇲🇽 - Varonil / Comercial)</option>
+          <option value="es-AR-TomasNeural">4. Tomás (Argentina 🇦🇷 - Grave / Narrador)</option>
+          <option value="es-ES-AlvaroNeural">5. Álvaro (España 🇪🇸 - Seria / Documental)</option>
+          <option value="es-US-AlonsoNeural">6. Alonso (Latino EE.UU. 🌎 - Neutra / Radio)</option>
+          <option value="es-CL-LorenzoNeural">7. Lorenzo (Chile 🇨🇱 - Firme / Clara)</option>
+          <option value="es-PE-AlexNeural">8. Alex (Perú 🇵🇪 - Natural / Dinámica)</option>
+          <option value="es-EC-LuisNeural">9. Luis (Ecuador 🇪🇨 - Cálida / Narrativa)</option>
+          <option value="es-BO-MarceloNeural">10. Marcelo (Bolivia 🇧🇴 - Pausada / Clara)</option>
+          <option value="es-CR-JuanNeural">11. Juan (Costa Rica 🇨🇷 - Amigable / Natural)</option>
+          <option value="es-UY-MateoNeural">12. Mateo (Uruguay 🇺🇾 - Serena / Profunda)</option>
+        </optgroup>
+        <optgroup label="👩 Voces de Mujer (6 Reales)">
+          <option value="es-VE-PaolaNeural">13. Paola (Venezuela 🇻🇪 - Clara / Natural)</option>
+          <option value="es-CO-SalomeNeural">14. Salomé (Colombia 🇨🇴 - Suave / Cálida)</option>
+          <option value="es-MX-DaliaNeural">15. Dalia (México 🇲🇽 - Profesional / Comercial)</option>
+          <option value="es-AR-ElenaNeural">16. Elena (Argentina 🇦🇷 - Expresiva / Clara)</option>
+          <option value="es-ES-ElviraNeural">17. Elvira (España 🇪🇸 - Noticias / Documental)</option>
+          <option value="es-US-PalomaNeural">18. Paloma (Latino EE.UU. 🌎 - Neutra / Dulce)</option>
+        </optgroup>
+      </select>
     </div>
 
     <div class="row">
       <div>
-        <label for="accent">Acento Español</label>
-        <select id="accent">
-          <option value="español latinoamericano neutro">Latino Neutro</option>
-          <option value="español venezolano natural">Venezolano</option>
-          <option value="español colombiano claro">Colombiano</option>
-          <option value="español mexicano natural">Mexicano</option>
-          <option value="español argentino rioplatense">Argentino</option>
-          <option value="español castellano de España">Castellano (España)</option>
+        <label for="rate">Velocidad</label>
+        <select id="rate">
+          <option value="+0%">Normal (1.0x)</option>
+          <option value="-15%">Pausado (0.85x)</option>
+          <option value="-25%">Lento / Dramático (0.75x)</option>
+          <option value="+15%">Ágil / Comercial (1.15x)</option>
+          <option value="+30%">Rápido (1.30x)</option>
         </select>
       </div>
       <div>
-        <label for="speed">Velocidad</label>
-        <select id="speed">
-          <option value="a velocidad normal y natural">Normal (1.0x)</option>
-          <option value="un poco pausado y bien articulado">Pausado (0.85x)</option>
-          <option value="lento, profundo y muy dramático">Lento (0.75x)</option>
-          <option value="ágil y dinámico">Ágil (1.15x)</option>
-          <option value="rápido como aviso legal de radio">Rápido (1.3x)</option>
+        <label for="pitch">Tono de Voz</label>
+        <select id="pitch">
+          <option value="+0Hz">Tono Natural</option>
+          <option value="-12Hz">Más Grave (Locutor)</option>
+          <option value="-22Hz">Muy Profundo (Épico)</option>
+          <option value="+10Hz">Más Brillante / Juvenil</option>
         </select>
       </div>
     </div>
 
     <div>
       <label for="textInput">Guion o Texto a Locutar</label>
-      <textarea id="textInput" placeholder="Escribe aquí el texto que deseas convertir en voz neuronal..."></textarea>
+      <textarea id="textInput" placeholder="Escribe aquí todo el texto que quieras convertir a voz sin límite..."></textarea>
     </div>
 
     <button id="btnGenerate" class="main-btn btn-primary" onclick="generateVoice()">
       ✨ Generar Voz Neuronal
     </button>
-    <div id="status">Listo para sintetizar</div>
+    <div id="status">Listo • 100% Gratis e Ilimitado</div>
   </div>
   <div id="resultCard" class="card hidden">
     <label>Vista Previa del Audio</label>
     <audio id="audioPlayer" controls></audio>
-    <button class="main-btn btn-download" onclick="downloadWav()">
-      ⬇️ Guardar WAV en Descargas
+    <button class="main-btn btn-download" onclick="downloadAudio()">
+      ⬇️ Guardar Audio en Descargas
     </button>
   </div>
 
   <script>
-    let selectedKeyIndex = parseInt(localStorage.getItem('gemini_active_key_idx') || '1', 10);
+    let currentAudioBase64 = null;
 
-    function loadKeys() {
-      for (let i = 1; i <= 3; i++) {
-        document.getElementById('key' + i).value = localStorage.getItem('gemini_tts_key_' + i) || '';
-      }
-      const radio = document.querySelector(`input[name="activeKey"][value="${selectedKeyIndex}"]`);
-      if (radio) radio.checked = true;
-      document.getElementById('activeKeyLabel').textContent = selectedKeyIndex;
-
-      if (!getActiveApiKey()) {
-        document.getElementById('keysPanel').classList.remove('hidden');
-      }
+    function uuid() {
+      return 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g, () =>
+        Math.floor(Math.random() * 16).toString(16)
+      );
     }
 
-    function toggleKeys() {
-      document.getElementById('keysPanel').classList.toggle('hidden');
+    function escapeXml(unsafe) {
+      return unsafe.replace(/[<>&'"]/g, (c) => {
+        switch (c) {
+          case '<': return '&lt;';
+          case '>': return '&gt;';
+          case '&': return '&amp;';
+          case '\'': return '&apos;';
+          case '"': return '&quot;';
+        }
+      });
     }
 
-    function selectKey(idx) {
-      selectedKeyIndex = idx;
-      localStorage.setItem('gemini_active_key_idx', idx);
-      document.getElementById('activeKeyLabel').textContent = idx;
+    function blobToDataURL(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
     }
 
-    function saveAndCloseKeys() {
-      for (let i = 1; i <= 3; i++) {
-        const val = document.getElementById('key' + i).value.trim();
-        localStorage.setItem('gemini_tts_key_' + i, val);
-      }
-      document.getElementById('keysPanel').classList.add('hidden');
-      document.getElementById('status').textContent = '🔒 API Keys guardadas y ocultas (Usando Key #' + selectedKeyIndex + ')';
-    }
+    function synthesizeEdgeTTS(text, voice, rate, pitch) {
+      return new Promise((resolve, reject) => {
+        const h1 = 'speech.platform.' + 'bing.com';
+        const p1 = '/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+        const reqId = uuid();
+        const ws = new WebSocket('wss://' + h1 + p1 + '&ConnectionId=' + reqId);
+        ws.binaryType = 'arraybuffer';
 
-    function getActiveApiKey() {
-      return (localStorage.getItem('gemini_tts_key_' + selectedKeyIndex) || '').trim();
-    }
+        const audioChunks = [];
+        let completed = false;
 
-    loadKeys();
+        ws.onopen = () => {
+          const ts = new Date().toString();
+          const configMsg =
+            `X-Timestamp:${ts}\r\n` +
+            `Content-Type:application/json; charset=utf-8\r\n` +
+            `Path:speech.config\r\n\r\n` +
+            `{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`;
+          ws.send(configMsg);
 
-    let currentWavBase64 = null;
+          const lang = voice.split('-').slice(0, 2).join('-');
+          const ssml =
+            `<speak version='1.0' xmlns='http://w3.org' xml:lang='${lang}'>` +
+            `<voice name='${voice}'>` +
+            `<prosody pitch='${pitch}' rate='${rate}' volume='+0%'>${escapeXml(text)}</prosody>` +
+            `</voice></speak>`;
 
-    function pcmToWavBase64(pcmBase64, sampleRate = 24000) {
-      const binaryString = atob(pcmBase64);
-      const pcmLength = binaryString.length;
-      const buffer = new ArrayBuffer(44 + pcmLength);
-      const view = new DataView(buffer);
+          const ssmlMsg =
+            `X-RequestId:${reqId}\r\n` +
+            `Content-Type:application/ssml+xml\r\n` +
+            `X-Timestamp:${ts}Z\r\n` +
+            `Path:ssml\r\n\r\n` +
+            ssml;
+          ws.send(ssmlMsg);
+        };
 
-      const writeString = (offset, str) => {
-        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-      };
+        ws.onmessage = (event) => {
+          if (typeof event.data === 'string') {
+            if (event.data.includes('Path:turn.end')) {
+              completed = true;
+              ws.close();
+              const blob = new Blob(audioChunks, { type: 'audio/mpeg' });
+              resolve(blob);
+            }
+          } else if (event.data instanceof ArrayBuffer) {
+            const view = new DataView(event.data);
+            const headerLen = view.getUint16(0);
+            if (event.data.byteLength > headerLen + 2) {
+              const audioData = event.data.slice(headerLen + 2);
+              audioChunks.push(audioData);
+            }
+          }
+        };
 
-      writeString(0, 'RIFF');
-      view.setUint32(4, 36 + pcmLength, true);
-      writeString(8, 'WAVE');
-      writeString(12, 'fmt ');
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true);
-      view.setUint16(22, 1, true);
-      view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeString(36, 'data');
-      view.setUint32(40, pcmLength, true);
+        ws.onerror = () => {
+          if (!completed) reject(new Error('No se pudo conectar al servidor de voz. Revisa tu internet.'));
+        };
 
-      const bytes = new Uint8Array(buffer);
-      for (let i = 0; i < pcmLength; i++) {
-        bytes[44 + i] = binaryString.charCodeAt(i);
-      }
-
-      let binary = '';
-      const chunkSize = 8192;
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-      }
-      return 'data:audio/wav;base64,' + btoa(binary);
+        ws.onclose = () => {
+          if (!completed && audioChunks.length === 0) {
+            reject(new Error('Conexión cerrada antes de recibir el audio. Intenta de nuevo.'));
+          }
+        };
+      });
     }
 
     async function generateVoice() {
-      const apiKey = getActiveApiKey();
       const text = document.getElementById('textInput').value.trim();
       const voice = document.getElementById('voice').value;
-      const style = document.getElementById('style').value;
-      const accent = document.getElementById('accent').value;
-      const speed = document.getElementById('speed').value;
+      const rate = document.getElementById('rate').value;
+      const pitch = document.getElementById('pitch').value;
       const status = document.getElementById('status');
       const btn = document.getElementById('btnGenerate');
 
-      if (!apiKey) {
-        document.getElementById('keysPanel').classList.remove('hidden');
-        status.textContent = '⚠️ Ingresa tu API Key #' + selectedKeyIndex + ' y toca Guardar.';
-        return;
-      }
       if (!text) {
         status.textContent = '⚠️ Escribe algún texto para generar.';
         return;
       }
 
       btn.disabled = true;
-      status.textContent = `⏳ Generando con Key #${selectedKeyIndex}...`;
+      status.textContent = '⏳ Sintetizando voz neuronal...';
       document.getElementById('resultCard').classList.add('hidden');
 
       try {
-        const prompt = `Lee el siguiente texto en ${accent}, ${speed}, con un tono ${style}: "${text}"`;
-        const host = 'generativelanguage.' + 'googleapis.com';
-        const path = '/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=';
-        const endpoint = 'https://' + host + path + encodeURIComponent(apiKey);
-
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: voice }
-                }
-              }
-            }
-          })
-        });
-
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error?.message || 'Error en la API');
-        }
-
-        const part = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (!part || !part.data) {
-          throw new Error('No se recibió audio del modelo.');
-        }
-
-        currentWavBase64 = part.mimeType && part.mimeType.includes('wav')
-          ? `data:audio/wav;base64,${part.data}`
-          : pcmToWavBase64(part.data, 24000);
+        const audioBlob = await synthesizeEdgeTTS(text, voice, rate, pitch);
+        currentAudioBase64 = await blobToDataURL(audioBlob);
 
         const player = document.getElementById('audioPlayer');
-        player.src = currentWavBase64;
+        player.src = currentAudioBase64;
         document.getElementById('resultCard').classList.remove('hidden');
-        status.textContent = '✅ ¡Audio generado con éxito!';
+        status.textContent = '✅ ¡Audio generado al instante!';
         player.play();
       } catch (err) {
-        status.textContent = '❌ Error: ' + err.message;
+        status.textContent = '❌ ' + err.message;
       } finally {
         btn.disabled = false;
       }
     }
 
-    function downloadWav() {
-      if (!currentWavBase64) return;
+    function downloadAudio() {
+      if (!currentAudioBase64) return;
       const voice = document.getElementById('voice').value;
-      const fileName = `StudioVoces_${voice}_${Date.now()}.wav`;
+      const fileName = `StudioVoces_${voice}_${Date.now()}.mp3`;
 
       if (window.AndroidDownloader && typeof window.AndroidDownloader.saveWav === 'function') {
-        window.AndroidDownloader.saveWav(currentWavBase64, fileName);
+        window.AndroidDownloader.saveWav(currentAudioBase64, fileName);
       } else {
         const a = document.createElement('a');
-        a.href = currentWavBase64;
+        a.href = currentAudioBase64;
         a.download = fileName;
         a.click();
       }
