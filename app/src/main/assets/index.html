@@ -17,38 +17,40 @@
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
-      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
-      display: flex; flex-direction: column; gap: 14px; min-height: 100vh;
+      margin: 0; padding: 14px; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; gap: 12px; min-height: 100vh;
     }
     header {
       display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
     }
     header h1 {
-      font-size: 1.2rem; margin: 0;
+      font-size: 1.15rem; margin: 0;
       background: linear-gradient(90deg, #818cf8, #34d399);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .badge {
-      font-size: 0.7rem; background: #1e1b4b; color: #a5b4fc;
-      padding: 4px 8px; border-radius: 99px; border: 1px solid #3730a3;
+    .btn-key-toggle {
+      background: #1e1b4b; color: #a5b4fc; border: 1px solid #3730a3;
+      padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 700;
     }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+      padding: 13px; display: flex; flex-direction: column; gap: 10px;
     }
     label {
-      font-size: 0.8rem; color: var(--muted); font-weight: 600;
-      text-transform: uppercase; letter-spacing: 0.5px;
+      font-size: 0.75rem; color: var(--muted); font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px;
     }
     input, select, textarea {
       width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      padding: 12px; border-radius: 10px; font-size: 0.95rem; outline: none;
+      padding: 11px; border-radius: 10px; font-size: 0.92rem; outline: none;
     }
     input:focus, select:focus, textarea:focus { border-color: var(--primary); }
-    textarea { min-height: 120px; resize: vertical; line-height: 1.4; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    button {
+    textarea { min-height: 115px; resize: vertical; line-height: 1.4; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .key-row { display: flex; gap: 6px; align-items: center; }
+    .key-radio { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+    button.main-btn {
       border: none; border-radius: 10px; padding: 14px; font-size: 0.95rem; font-weight: 700;
       cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s;
     }
@@ -56,81 +58,109 @@
     .btn-primary:active { transform: scale(0.98); background: var(--primary-hover); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-download { background: var(--accent); color: #022c22; }
-    .btn-download:active { transform: scale(0.98); }
+    .btn-save-keys { background: #334155; color: #f8fafc; padding: 10px; font-size: 0.85rem; }
     audio { width: 100%; margin-top: 6px; border-radius: 8px; }
-    #status { font-size: 0.85rem; text-align: center; color: var(--muted); min-height: 20px; }
-    .hidden { display: none; }
+    #status { font-size: 0.84rem; text-align: center; color: var(--muted); min-height: 20px; word-break: break-word; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
   <header>
     <h1>🎙️ StudioVoces AI</h1>
-    <span class="badge">Neural TTS</span>
+    <button class="btn-key-toggle" onclick="toggleKeys()">🔑 API Keys (<span id="activeKeyLabel">1</span>)</button>
   </header>
 
-  <div class="card">
-    <label for="apiKey">API Key de Google Gemini</label>
-    <input type="password" id="apiKey" placeholder="Pega tu AIzaSy... aquí" />
+  <div id="keysPanel" class="card hidden">
+    <label>Selecciona y guarda hasta 3 API Keys (Ocultas al cerrar)</label>
+    <div class="key-row">
+      <input type="radio" name="activeKey" value="1" class="key-radio" checked onchange="selectKey(1)" />
+      <input type="password" id="key1" placeholder="API Key #1 (AIzaSy...)" />
+    </div>
+    <div class="key-row">
+      <input type="radio" name="activeKey" value="2" class="key-radio" onchange="selectKey(2)" />
+      <input type="password" id="key2" placeholder="API Key #2 (Opcional)" />
+    </div>
+    <div class="key-row">
+      <input type="radio" name="activeKey" value="3" class="key-radio" onchange="selectKey(3)" />
+      <input type="password" id="key3" placeholder="API Key #3 (Opcional)" />
+    </div>
+    <button class="main-btn btn-save-keys" onclick="saveAndCloseKeys()">✅ Guardar y Ocultar Keys</button>
   </div>
 
   <div class="card">
     <div class="row">
       <div>
-                <label for="voice">Voz Neuronal (30 Oficiales)</label>
+        <label for="voice">Voz Neuronal</label>
         <select id="voice">
-          <optgroup label="👨 Voces Masculinas (16)">
-            <option value="Puck">1. Puck (Juvenil / Ágil)</option>
-            <option value="Charon">2. Charon (Profunda / Seria)</option>
-            <option value="Fenrir">3. Fenrir (Intensa / Épica)</option>
-            <option value="Orus" selected>4. Orus (Firme / Locutor)</option>
-            <option value="Iapetus">5. Iapetus (Grave / Clara)</option>
-            <option value="Enceladus">6. Enceladus (Suave / Susurrada)</option>
-            <option value="Umbriel">7. Umbriel (Tranquila / Relajada)</option>
-            <option value="Algieba">8. Algieba (Fluida / Aterciopelada)</option>
-            <option value="Algenib">9. Algenib (Ronca / Áspera)</option>
-            <option value="Rasalgethi">10. Rasalgethi (Informativa / Documental)</option>
-            <option value="Alnilam">11. Alnilam (Firme / Autoritaria)</option>
-            <option value="Schedar">12. Schedar (Equilibrada / Neutral)</option>
-            <option value="Achird">13. Achird (Amigable / Cercana)</option>
-            <option value="Zubenelgenubi">14. Zubenelgenubi (Casual / Cotidiana)</option>
-            <option value="Sadachbia">15. Sadachbia (Animada / Dinámica)</option>
-            <option value="Sadaltager">16. Sadaltager (Sabia / Experta)</option>
+          <optgroup label="👨 Voces de Hombre (Graves y Medias)">
+            <option value="Charon" selected>1. Charon (Hombre Profundo / Grave)</option>
+            <option value="Orus">2. Orus (Hombre Locutor / Firme)</option>
+            <option value="Fenrir">3. Fenrir (Hombre Intenso / Épico)</option>
+            <option value="Iapetus">4. Iapetus (Hombre Grave / Documental)</option>
+            <option value="Alnilam">5. Alnilam (Hombre Autoritario / Serio)</option>
+            <option value="Algenib">6. Algenib (Hombre Voz Ronca / Madura)</option>
+            <option value="Rasalgethi">7. Rasalgethi (Hombre Narrador / Claro)</option>
+            <option value="Enceladus">8. Enceladus (Hombre Suave / Cálido)</option>
+            <option value="Umbriel">9. Umbriel (Hombre Tranquilo / Pausado)</option>
+            <option value="Algieba">10. Algieba (Hombre Comercial / Fluido)</option>
+            <option value="Schedar">11. Schedar (Hombre Neutro / Equilibrado)</option>
+            <option value="Sadaltager">12. Sadaltager (Hombre Maduro / Sabio)</option>
           </optgroup>
-          <optgroup label="👩 Voces Femeninas (14)">
-            <option value="Kore">17. Kore (Firme / Clara)</option>
-            <option value="Aoede">18. Aoede (Melódica / Suave)</option>
-            <option value="Leda">19. Leda (Cálida / Narrativa)</option>
-            <option value="Zephyr">20. Zephyr (Fresca / Amigable)</option>
-            <option value="Autonoe">21. Autonoe (Serena / Documental)</option>
-            <option value="Callirrhoe">22. Callirrhoe (Expresiva / Dinámica)</option>
-            <option value="Despina">23. Despina (Dulce / Cercana)</option>
-            <option value="Erinome">24. Erinome (Profesional / Noticias)</option>
-            <option value="Gacrux">25. Gacrux (Madura / Sabia)</option>
-            <option value="Sulafat">26. Sulafat (Brillante / Comercial)</option>
-            <option value="Laomedeia">27. Laomedeia (Alegre / Entusiasta)</option>
-            <option value="Achernar">28. Achernar (Suave / Delicada)</option>
-            <option value="Pulcherrima">29. Pulcherrima (Directa / Enérgica)</option>
-            <option value="Vindemiatrix">30. Vindemiatrix (Tierna / Pausada)</option>
+          <optgroup label="👩 Voces de Mujer">
+            <option value="Kore">13. Kore (Mujer Clara / Firme)</option>
+            <option value="Aoede">14. Aoede (Mujer Melódica / Suave)</option>
+            <option value="Leda">15. Leda (Mujer Cálida / Narrativa)</option>
+            <option value="Erinome">16. Erinome (Mujer Noticias / Profesional)</option>
+            <option value="Gacrux">17. Gacrux (Mujer Madura / Documental)</option>
+            <option value="Sulafat">18. Sulafat (Mujer Comercial / Brillante)</option>
           </optgroup>
         </select>
-
+      </div>
+      <div>
+        <label for="style">Estilo / Emoción</label>
         <select id="style">
-          <option value="natural y claro">Natural</option>
-          <option value="alegre y entusiasmado">Alegre</option>
-          <option value="serio y profesional como locutor de noticias">Locutor / Noticias</option>
-          <option value="dramático y lleno de suspenso">Dramático / Suspenso</option>
+          <option value="natural, masculino y claro">Natural</option>
+          <option value="serio y profesional como locutor de radio o noticias">Locutor / Radio</option>
+          <option value="dramático, profundo y lleno de suspenso">Dramático / Suspenso</option>
+          <option value="alegre, dinámico y entusiasmado">Alegre / Entusiasta</option>
+          <option value="enérgico como comercial de televisión">Comercial Enérgico</option>
           <option value="susurrando suavemente y con misterio">Susurro</option>
-          <option value="triste y melancólico">Melancólico</option>
-          <option value="enérgico como comercial de radio">Comercial Enérgico</option>
+          <option value="triste, reflexivo y melancólico">Melancólico</option>
         </select>
       </div>
     </div>
 
-    <label for="textInput">Guion o Texto a Locutar</label>
-    <textarea id="textInput" placeholder="Escribe aquí el texto que deseas convertir en voz neuronal..."></textarea>
+    <div class="row">
+      <div>
+        <label for="accent">Acento Español</label>
+        <select id="accent">
+          <option value="español latinoamericano neutro">Latino Neutro</option>
+          <option value="español venezolano natural">Venezolano</option>
+          <option value="español colombiano claro">Colombiano</option>
+          <option value="español mexicano natural">Mexicano</option>
+          <option value="español argentino rioplatense">Argentino</option>
+          <option value="español castellano de España">Castellano (España)</option>
+        </select>
+      </div>
+      <div>
+        <label for="speed">Velocidad</label>
+        <select id="speed">
+          <option value="a velocidad normal y natural">Normal (1.0x)</option>
+          <option value="un poco pausado y bien articulado">Pausado (0.85x)</option>
+          <option value="lento, profundo y muy dramático">Lento (0.75x)</option>
+          <option value="ágil y dinámico">Ágil (1.15x)</option>
+          <option value="rápido como aviso legal de radio">Rápido (1.3x)</option>
+        </select>
+      </div>
+    </div>
 
-    <button id="btnGenerate" class="btn-primary" onclick="generateVoice()">
+    <div>
+      <label for="textInput">Guion o Texto a Locutar</label>
+      <textarea id="textInput" placeholder="Escribe aquí el texto que deseas convertir en voz neuronal..."></textarea>
+    </div>
+
+    <button id="btnGenerate" class="main-btn btn-primary" onclick="generateVoice()">
       ✨ Generar Voz Neuronal
     </button>
     <div id="status">Listo para sintetizar</div>
@@ -138,17 +168,51 @@
   <div id="resultCard" class="card hidden">
     <label>Vista Previa del Audio</label>
     <audio id="audioPlayer" controls></audio>
-    <button class="btn-download" onclick="downloadWav()">
+    <button class="main-btn btn-download" onclick="downloadWav()">
       ⬇️ Guardar WAV en Descargas
     </button>
   </div>
 
   <script>
-    const apiKeyInput = document.getElementById('apiKey');
-    apiKeyInput.value = localStorage.getItem('gemini_tts_key') || '';
-    apiKeyInput.addEventListener('input', () => {
-      localStorage.setItem('gemini_tts_key', apiKeyInput.value.trim());
-    });
+    let selectedKeyIndex = parseInt(localStorage.getItem('gemini_active_key_idx') || '1', 10);
+
+    function loadKeys() {
+      for (let i = 1; i <= 3; i++) {
+        document.getElementById('key' + i).value = localStorage.getItem('gemini_tts_key_' + i) || '';
+      }
+      const radio = document.querySelector(`input[name="activeKey"][value="${selectedKeyIndex}"]`);
+      if (radio) radio.checked = true;
+      document.getElementById('activeKeyLabel').textContent = selectedKeyIndex;
+
+      if (!getActiveApiKey()) {
+        document.getElementById('keysPanel').classList.remove('hidden');
+      }
+    }
+
+    function toggleKeys() {
+      document.getElementById('keysPanel').classList.toggle('hidden');
+    }
+
+    function selectKey(idx) {
+      selectedKeyIndex = idx;
+      localStorage.setItem('gemini_active_key_idx', idx);
+      document.getElementById('activeKeyLabel').textContent = idx;
+    }
+
+    function saveAndCloseKeys() {
+      for (let i = 1; i <= 3; i++) {
+        const val = document.getElementById('key' + i).value.trim();
+        localStorage.setItem('gemini_tts_key_' + i, val);
+      }
+      document.getElementById('keysPanel').classList.add('hidden');
+      document.getElementById('status').textContent = '🔒 API Keys guardadas y ocultas (Usando Key #' + selectedKeyIndex + ')';
+    }
+
+    function getActiveApiKey() {
+      return (localStorage.getItem('gemini_tts_key_' + selectedKeyIndex) || '').trim();
+    }
+
+    loadKeys();
 
     let currentWavBase64 = null;
 
@@ -190,15 +254,18 @@
     }
 
     async function generateVoice() {
-      const apiKey = apiKeyInput.value.trim();
+      const apiKey = getActiveApiKey();
       const text = document.getElementById('textInput').value.trim();
       const voice = document.getElementById('voice').value;
       const style = document.getElementById('style').value;
+      const accent = document.getElementById('accent').value;
+      const speed = document.getElementById('speed').value;
       const status = document.getElementById('status');
       const btn = document.getElementById('btnGenerate');
 
       if (!apiKey) {
-        status.textContent = '⚠️ Ingresa tu API Key de Gemini primero.';
+        document.getElementById('keysPanel').classList.remove('hidden');
+        status.textContent = '⚠️ Ingresa tu API Key #' + selectedKeyIndex + ' y toca Guardar.';
         return;
       }
       if (!text) {
@@ -207,15 +274,14 @@
       }
 
       btn.disabled = true;
-      status.textContent = '⏳ Generando voz neuronal...';
+      status.textContent = `⏳ Generando con Key #${selectedKeyIndex}...`;
       document.getElementById('resultCard').classList.add('hidden');
 
       try {
-        const prompt = `Lee el siguiente texto con un tono ${style}: "${text}"`
-                const host = 'generativelanguage.' + 'googleapis.com';
+        const prompt = `Lee el siguiente texto en ${accent}, ${speed}, con un tono ${style}: "${text}"`;
+        const host = 'generativelanguage.' + 'googleapis.com';
         const path = '/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=';
         const endpoint = 'https://' + host + path + encodeURIComponent(apiKey);
-
 
         const response = await fetch(endpoint, {
           method: 'POST',
