@@ -1,1 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StudioVoces AI Neural</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --border: #1e293b;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --accent: #10b981;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; gap: 14px; min-height: 100vh;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      font-size: 1.2rem; margin: 0;
+      background: linear-gradient(90deg, #818cf8, #34d399);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .badge {
+      font-size: 0.7rem; background: #1e1b4b; color: #a5b4fc;
+      padding: 4px 8px; border-radius: 99px; border: 1px solid #3730a3;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    label {
+      font-size: 0.8rem; color: var(--muted); font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    input, select, textarea {
+      width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 12px; border-radius: 10px; font-size: 0.95rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { min-height: 120px; resize: vertical; line-height: 1.4; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      border: none; border-radius: 10px; padding: 14px; font-size: 0.95rem; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:active { transform: scale(0.98); background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-download { background: var(--accent); color: #022c22; }
+    .btn-download:active { transform: scale(0.98); }
+    audio { width: 100%; margin-top: 6px; border-radius: 8px; }
+    #status { font-size: 0.85rem; text-align: center; color: var(--muted); min-height: 20px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
 
+  <header>
+    <h1>🎙️ StudioVoces AI</h1>
+    <span class="badge">Neural TTS</span>
+  </header>
+
+  <div class="card">
+    <label for="apiKey">API Key de Google Gemini</label>
+    <input type="password" id="apiKey" placeholder="Pega tu AIzaSy... aquí" />
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="voice">Voz Neuronal (15)</label>
+        <select id="voice">
+          <option value="Puck">1. Puck (Juvenil / Ágil)</option>
+          <option value="Charon">2. Charon (Profunda / Seria)</option>
+          <option value="Kore" selected>3. Kore (Femenina / Clara)</option>
+          <option value="Fenrir">4. Fenrir (Intensa / Épica)</option>
+          <option value="Aoede">5. Aoede (Melódica / Suave)</option>
+          <option value="Leda">6. Leda (Cálida / Narrativa)</option>
+          <option value="Orus">7. Orus (Firme / Locutor)</option>
+          <option value="Zephyr">8. Zephyr (Fresca / Amigable)</option>
+          <option value="Autonoe">9. Autonoe (Serena / Documental)</option>
+          <option value="Callirrhoe">10. Callirrhoe (Expresiva / Dinámica)</option>
+          <option value="Despina">11. Despina (Dulce / Cercana)</option>
+          <option value="Erinome">12. Erinome (Profesional / Noticias)</option>
+          <option value="Gacrux">13. Gacrux (Madura / Sabia)</option>
+          <option value="Iapetus">14. Iapetus (Grave / Documental)</option>
+          <option value="Sulafat">15. Sulafat (Brillante / Comercial)</option>
+        </select>
+      </div>
+      <div>
+        <label for="style">Estilo / Emoción</label>
+        <select id="style">
+          <option value="natural y claro">Natural</option>
+          <option value="alegre y entusiasmado">Alegre</option>
+          <option value="serio y profesional como locutor de noticias">Locutor / Noticias</option>
+          <option value="dramático y lleno de suspenso">Dramático / Suspenso</option>
+          <option value="susurrando suavemente y con misterio">Susurro</option>
+          <option value="triste y melancólico">Melancólico</option>
+          <option value="enérgico como comercial de radio">Comercial Enérgico</option>
+        </select>
+      </div>
+    </div>
+
+    <label for="textInput">Guion o Texto a Locutar</label>
+    <textarea id="textInput" placeholder="Escribe aquí el texto que deseas convertir en voz neuronal..."></textarea>
+
+    <button id="btnGenerate" class="btn-primary" onclick="generateVoice()">
+      ✨ Generar Voz Neuronal
+    </button>
+    <div id="status">Listo para sintetizar</div>
+  </div>
+  <div id="resultCard" class="card hidden">
+    <label>Vista Previa del Audio</label>
+    <audio id="audioPlayer" controls></audio>
+    <button class="btn-download" onclick="downloadWav()">
+      ⬇️ Guardar WAV en Descargas
+    </button>
+  </div>
+
+  <script>
+    const apiKeyInput = document.getElementById('apiKey');
+    apiKeyInput.value = localStorage.getItem('gemini_tts_key') || '';
+    apiKeyInput.addEventListener('input', () => {
+      localStorage.setItem('gemini_tts_key', apiKeyInput.value.trim());
+    });
+
+    let currentWavBase64 = null;
+
+    function pcmToWavBase64(pcmBase64, sampleRate = 24000) {
+      const binaryString = atob(pcmBase64);
+      const pcmLength = binaryString.length;
+      const buffer = new ArrayBuffer(44 + pcmLength);
+      const view = new DataView(buffer);
+
+      const writeString = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+
+      writeString(0, 'RIFF');
+      view.setUint32(4, 36 + pcmLength, true);
+      writeString(8, 'WAVE');
+      writeString(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeString(36, 'data');
+      view.setUint32(40, pcmLength, true);
+
+      const bytes = new Uint8Array(buffer);
+      for (let i = 0; i < pcmLength; i++) {
+        bytes[44 + i] = binaryString.charCodeAt(i);
+      }
+
+      let binary = '';
+      const chunkSize = 8192;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return 'data:audio/wav;base64,' + btoa(binary);
+    }
+
+    async function generateVoice() {
+      const apiKey = apiKeyInput.value.trim();
+      const text = document.getElementById('textInput').value.trim();
+      const voice = document.getElementById('voice').value;
+      const style = document.getElementById('style').value;
+      const status = document.getElementById('status');
+      const btn = document.getElementById('btnGenerate');
+
+      if (!apiKey) {
+        status.textContent = '⚠️ Ingresa tu API Key de Gemini primero.';
+        return;
+      }
+      if (!text) {
+        status.textContent = '⚠️ Escribe algún texto para generar.';
+        return;
+      }
+
+      btn.disabled = true;
+      status.textContent = '⏳ Generando voz neuronal...';
+      document.getElementById('resultCard').classList.add('hidden');
+
+      try {
+        const prompt = `Lee el siguiente texto con un tono ${style}: "${text}"`
+                const host = 'generativelanguage.' + 'googleapis.com';
+        const path = '/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=';
+        const endpoint = 'https://' + host + path + encodeURIComponent(apiKey);
+
+
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: voice }
+                }
+              }
+            }
+          })
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error?.message || 'Error en la API');
+        }
+
+        const part = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (!part || !part.data) {
+          throw new Error('No se recibió audio del modelo.');
+        }
+
+        currentWavBase64 = part.mimeType && part.mimeType.includes('wav')
+          ? `data:audio/wav;base64,${part.data}`
+          : pcmToWavBase64(part.data, 24000);
+
+        const player = document.getElementById('audioPlayer');
+        player.src = currentWavBase64;
+        document.getElementById('resultCard').classList.remove('hidden');
+        status.textContent = '✅ ¡Audio generado con éxito!';
+        player.play();
+      } catch (err) {
+        status.textContent = '❌ Error: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function downloadWav() {
+      if (!currentWavBase64) return;
+      const voice = document.getElementById('voice').value;
+      const fileName = `StudioVoces_${voice}_${Date.now()}.wav`;
+
+      if (window.AndroidDownloader && typeof window.AndroidDownloader.saveWav === 'function') {
+        window.AndroidDownloader.saveWav(currentWavBase64, fileName);
+      } else {
+        const a = document.createElement('a');
+        a.href = currentWavBase64;
+        a.download = fileName;
+        a.click();
+      }
+    }
+  </script>
+</body>
+</html>
