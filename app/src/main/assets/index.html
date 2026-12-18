@@ -149,42 +149,25 @@
       });
     }
 
-    async function fetchAudioWithFallback(text, voice, rate, pitch) {
-      // Servidor 1: Puente HTTP Edge-TTS (Compatible con WebView Android, sin API Key)
-      const h1 = 'edge-tts.' + 'deno.dev';
-      const url1 = `https://${h1}/api/tts?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}&rate=${encodeURIComponent(rate)}&pitch=${encodeURIComponent(pitch)}`;
+      async function fetchAudioWithFallback(text, voice, rate, pitch) {
+    // Conectar directamente a tu propio Worker de Cloudflare AI (Español Neuronal)
+        const host = "voces.rodriguezdario59.workers.dev";
+    const query = "?text=" + encodeURIComponent(text) + "&voice=" + encodeURIComponent(voice) + "&rate=" + encodeURIComponent(rate) + "&pitch=" + encodeURIComponent(pitch);
+    const workerUrl = "https://" + host + "/" + query;
 
-      try {
-        const res1 = await fetch(url1);
-        if (res1.ok) {
-          const blob = await res1.blob();
-          if (blob.size > 500) return blob;
-        }
-      } catch (e) {}
 
-      // Servidor 2 (Respaldo automático): StreamElements Neural/Polly en Español
-      const fallbackMap = {
-        'es-VE-SebastianNeural': 'Miguel',
-        'es-CO-GonzaloNeural': 'Miguel',
-        'es-MX-JorgeNeural': 'Enrique',
-        'es-AR-TomasNeural': 'Miguel',
-        'es-ES-AlvaroNeural': 'Enrique',
-        'es-US-AlonsoNeural': 'Miguel',
-        'es-CL-LorenzoNeural': 'Miguel',
-        'es-PE-AlexNeural': 'Miguel',
-        'es-EC-LuisNeural': 'Miguel',
-        'es-BO-MarceloNeural': 'Miguel',
-        'es-CR-JuanNeural': 'Miguel',
-        'es-UY-MateoNeural': 'Miguel'
-      };
-      const seVoice = fallbackMap[voice] || 'Conchita';
-      const h2 = 'api.streamelements.' + 'com';
-      const url2 = `https://${h2}/kappa/v2/speech?voice=${seVoice}&text=${encodeURIComponent(text)}`;
-
-      const res2 = await fetch(url2);
-      if (!res2.ok) throw new Error('Servidores ocupados. Intenta de nuevo en unos segundos.');
-      return await res2.blob();
+    const res = await fetch(workerUrl);
+    if (!res.ok) {
+      const errMsg = await res.text().catch(() => "");
+      throw new Error(errMsg || "Error en tu servidor Cloudflare (" + res.status + ")");
     }
+    const blob = await res.blob();
+    if (blob.size < 300) {
+      throw new Error("El audio recibido está vacío. Intenta de nuevo.");
+    }
+    return blob;
+  }
+
 
     async function generateVoice() {
       const text = document.getElementById('textInput').value.trim();
