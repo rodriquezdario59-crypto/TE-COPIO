@@ -3,221 +3,187 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>StudioVoces AI Neural</title>
+  <title>StudioVoces AI</title>
   <style>
-    :root {
-      --bg: #0b0f19;
-      --card: #131a2a;
-      --border: #1e293b;
-      --primary: #6366f1;
-      --primary-hover: #4f46e5;
-      --accent: #10b981;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-    }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
-      margin: 0; padding: 14px; background: var(--bg); color: var(--text);
-      display: flex; flex-direction: column; gap: 12px; min-height: 100vh;
+      margin: 0; padding: 16px;
+      background-color: #0b1120; color: #f1f5f9;
+      display: flex; flex-direction: column; min-height: 100vh;
     }
-    header {
+    .header {
       display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+      margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #1e293b;
     }
-    header h1 {
-      font-size: 1.15rem; margin: 0;
-      background: linear-gradient(90deg, #818cf8, #34d399);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    }
+    .logo { font-size: 20px; font-weight: 800; color: #93c5fd; display: flex; align-items: center; gap: 8px; }
     .badge {
-      font-size: 0.72rem; background: #064e3b; color: #6ee7b7;
-      padding: 4px 10px; border-radius: 99px; border: 1px solid #059669; font-weight: 700;
+      background: #064e3b; color: #6ee7b7; border: 1px solid #059669;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
     }
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 13px; display: flex; flex-direction: column; gap: 10px;
+      background: #131c31; border: 1px solid #1e293b; border-radius: 16px;
+      padding: 16px; display: flex; flex-direction: column; gap: 14px;
     }
-    label {
-      font-size: 0.75rem; color: var(--muted); font-weight: 700;
-      text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px;
-    }
+    label { font-size: 11px; font-weight: 700; color: #94a3b8; letter-spacing: 0.5px; text-transform: uppercase; display: block; margin-bottom: 6px; }
     select, textarea {
-      width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      padding: 11px; border-radius: 10px; font-size: 0.92rem; outline: none;
+      width: 100%; background: #0b1120; color: #f8fafc;
+      border: 1px solid #334155; border-radius: 10px; padding: 12px; font-size: 15px; outline: none;
     }
-    select:focus, textarea:focus { border-color: var(--primary); }
-    textarea { min-height: 135px; resize: vertical; line-height: 1.45; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    button.main-btn {
-      border: none; border-radius: 10px; padding: 14px; font-size: 0.95rem; font-weight: 700;
-      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s;
+    select:focus, textarea:focus { border-color: #6366f1; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    textarea { min-height: 140px; resize: vertical; line-height: 1.45; }
+    .btn-primary {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
     }
-    .btn-primary { background: var(--primary); color: white; }
-    .btn-primary:active { transform: scale(0.98); background: var(--primary-hover); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-download { background: var(--accent); color: #022c22; }
-    audio { width: 100%; margin-top: 6px; border-radius: 8px; }
-    #status { font-size: 0.84rem; text-align: center; color: var(--muted); min-height: 20px; word-break: break-word; }
-    .hidden { display: none !important; }
+    .btn-primary:disabled { opacity: 0.6; }
+    .btn-download {
+      width: 100%; padding: 12px; border: 1px solid #10b981; border-radius: 12px;
+      background: #064e3b; color: #a7f3d0; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 8px;
+    }
+    .status { text-align: center; font-size: 14px; min-height: 22px; }
+    .error { color: #f87171; }
+    .ok { color: #34d399; }
+    .player-box { display: none; flex-direction: column; gap: 8px; margin-top: 4px; }
+    audio { width: 100%; border-radius: 10px; }
   </style>
 </head>
 <body>
 
-  <header>
-    <h1>🎙️ StudioVoces AI</h1>
-    <span class="badge">✨ Ilimitado • Sin API Key</span>
-  </header>
+  <div class="header">
+    <div class="logo">🎙️ StudioVoces AI</div>
+    <div class="badge">✨ Ilimitado • Sin API Key</div>
+  </div>
 
   <div class="card">
     <div>
-      <label for="voice">Voz Neuronal (Voces Reales en Español)</label>
-      <select id="voice">
-        <optgroup label="👨 Voces de Hombre (12 Reales)">
-          <option value="es-VE-SebastianNeural" selected>1. Sebastián (Venezuela 🇻🇪 - Clara / Firme)</option>
-          <option value="es-CO-GonzaloNeural">2. Gonzalo (Colombia 🇨🇴 - Profunda / Locutor)</option>
-          <option value="es-MX-JorgeNeural">3. Jorge (México 🇲🇽 - Varonil / Comercial)</option>
-          <option value="es-AR-TomasNeural">4. Tomás (Argentina 🇦🇷 - Grave / Narrador)</option>
-          <option value="es-ES-AlvaroNeural">5. Álvaro (España 🇪🇸 - Seria / Documental)</option>
-          <option value="es-US-AlonsoNeural">6. Alonso (Latino EE.UU. 🌎 - Neutra / Radio)</option>
-          <option value="es-CL-LorenzoNeural">7. Lorenzo (Chile 🇨🇱 - Firme / Clara)</option>
-          <option value="es-PE-AlexNeural">8. Alex (Perú 🇵🇪 - Natural / Dinámica)</option>
-          <option value="es-EC-LuisNeural">9. Luis (Ecuador 🇪🇨 - Cálida / Narrativa)</option>
-          <option value="es-BO-MarceloNeural">10. Marcelo (Bolivia 🇧🇴 - Pausada / Clara)</option>
-          <option value="es-CR-JuanNeural">11. Juan (Costa Rica 🇨🇷 - Amigable / Natural)</option>
-          <option value="es-UY-MateoNeural">12. Mateo (Uruguay 🇺🇾 - Serena / Profunda)</option>
-        </optgroup>
-        <optgroup label="👩 Voces de Mujer (6 Reales)">
-          <option value="es-VE-PaolaNeural">13. Paola (Venezuela 🇻🇪 - Clara / Natural)</option>
-          <option value="es-CO-SalomeNeural">14. Salomé (Colombia 🇨🇴 - Suave / Cálida)</option>
-          <option value="es-MX-DaliaNeural">15. Dalia (México 🇲🇽 - Profesional / Comercial)</option>
-          <option value="es-AR-ElenaNeural">16. Elena (Argentina 🇦🇷 - Expresiva / Clara)</option>
-          <option value="es-ES-ElviraNeural">17. Elvira (España 🇪🇸 - Noticias / Documental)</option>
-          <option value="es-US-PalomaNeural">18. Paloma (Latino EE.UU. 🌎 - Neutra / Dulce)</option>
-        </optgroup>
+      <label>VOZ NEURONAL (VOCES REALES EN ESPAÑOL)</label>
+      <select id="voz">
+        <option value="es-VE-SebastianNeural">1. Sebastián (Venezuela 🇻🇪 - Clara / Firme)</option>
+        <option value="es-VE-PaolaNeural">2. Paola (Venezuela 🇻🇪 - Natural / Cercana)</option>
+        <option value="es-MX-JorgeNeural">3. Jorge (México 🇲🇽 - Locutor / Profundo)</option>
+        <option value="es-MX-DaliaNeural">4. Dalia (México 🇲🇽 - Suave / Narrativa)</option>
+        <option value="es-ES-AlvaroNeural">5. Álvaro (España 🇪🇸 - Serio / Documental)</option>
+        <option value="es-ES-ElviraNeural">6. Elvira (España 🇪🇸 - Clara / Profesional)</option>
+        <option value="es-CO-GonzaloNeural">7. Gonzalo (Colombia 🇨🇴 - Cálido / Comercial)</option>
+        <option value="es-CO-SalomeNeural">8. Salomé (Colombia 🇨🇴 - Dinámica / Alegre)</option>
+        <option value="es-AR-TomasNeural">9. Tomás (Argentina 🇦🇷 - Expresivo / Juvenil)</option>
+        <option value="es-AR-ElenaNeural">10. Elena (Argentina 🇦🇷 - Natural / Pausada)</option>
+        <option value="es-CL-LorenzoNeural">11. Lorenzo (Chile 🇨🇱 - Firme / Noticiero)</option>
+        <option value="es-CL-CatalinaNeural">12. Catalina (Chile 🇨🇱 - Amable / Clara)</option>
+        <option value="es-PE-AlexNeural">13. Alex (Perú 🇵🇪 - Neutral / Directo)</option>
+        <option value="es-PE-CamilaNeural">14. Camila (Perú 🇵🇪 - Dulce / Relatos)</option>
+        <option value="es-US-AlonsoNeural">15. Alonso (Latino Neutro 🌎 - Épico / Tráiler)</option>
       </select>
     </div>
 
     <div class="row">
       <div>
-        <label for="rate">Velocidad</label>
-        <select id="rate">
-          <option value="+0%">Normal (1.0x)</option>
-          <option value="-15%">Pausado (0.85x)</option>
-          <option value="-25%">Lento / Dramático (0.75x)</option>
-          <option value="+15%">Ágil / Comercial (1.15x)</option>
-          <option value="+30%">Rápido (1.30x)</option>
+        <label>VELOCIDAD</label>
+        <select id="velocidad">
+          <option value="-25%">Lenta (0.75x)</option>
+          <option value="-10%">Pausada (0.9x)</option>
+          <option value="+0%" selected>Normal (1.0x)</option>
+          <option value="+15%">Rápida (1.15x)</option>
+          <option value="+30%">Muy rápida (1.3x)</option>
         </select>
       </div>
       <div>
-        <label for="pitch">Tono de Voz</label>
-        <select id="pitch">
-          <option value="+0Hz">Tono Natural</option>
-          <option value="-12Hz">Más Grave (Locutor)</option>
-          <option value="-22Hz">Muy Profundo (Épico)</option>
-          <option value="+10Hz">Más Brillante / Juvenil</option>
+        <label>TONO DE VOZ</label>
+        <select id="tono">
+          <option value="-15Hz">Muy Grave</option>
+          <option value="-6Hz">Grave</option>
+          <option value="+0Hz" selected>Tono Natural</option>
+          <option value="+6Hz">Agudo</option>
+          <option value="+15Hz">Muy Agudo</option>
         </select>
       </div>
     </div>
 
     <div>
-      <label for="textInput">Guion o Texto a Locutar</label>
-      <textarea id="textInput" placeholder="Escribe aquí todo el texto que quieras convertir a voz sin límite..."></textarea>
+      <label>GUION O TEXTO A LOCUTAR</label>
+      <textarea id="texto" placeholder="Escribe aquí el texto que quieres convertir en voz...">Caballeros andantes solo son fábulas de la vida</textarea>
     </div>
 
-    <button id="btnGenerate" class="main-btn btn-primary" onclick="generateVoice()">
-      ✨ Generar Voz Neuronal
-    </button>
-    <div id="status">Listo • 100% Gratis e Ilimitado</div>
-  </div>
-    <div id="resultCard" class="card hidden">
-    <label>Vista Previa del Audio</label>
-    <audio id="audioPlayer" controls></audio>
-    <button class="main-btn btn-download" onclick="downloadAudio()">
-      ⬇️ Guardar Audio en Descargas
-    </button>
+    <button id="btnGenerar" class="btn-primary" onclick="generarVoz()">✨ Generar Voz Neuronal</button>
+
+    <div id="status" class="status"></div>
+
+    <div id="playerBox" class="player-box">
+      <audio id="audioPlayer" controls></audio>
+      <button class="btn-download" onclick="descargarAudio()">⬇️ Guardar en Descargas</button>
+    </div>
   </div>
 
   <script>
-    let currentAudioBase64 = null;
+    let ultimoAudioBase64 = "";
 
-    function blobToDataURL(blob) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-    }
+    function generarVoz() {
+      const texto = document.getElementById("texto").value.trim();
+      const voz = document.getElementById("voz").value;
+      const velocidad = document.getElementById("velocidad").value;
+      const tono = document.getElementById("tono").value;
+      const btn = document.getElementById("btnGenerar");
+      const status = document.getElementById("status");
 
-      async function fetchAudioWithFallback(text, voice, rate, pitch) {
-    // Conectar directamente a tu propio Worker de Cloudflare AI (Español Neuronal)
-        const host = "voces.rodriguezdario59.workers.dev";
-    const query = "?text=" + encodeURIComponent(text) + "&voice=" + encodeURIComponent(voice) + "&rate=" + encodeURIComponent(rate) + "&pitch=" + encodeURIComponent(pitch);
-    const workerUrl = "https://" + host + "/" + query;
-
-
-    const res = await fetch(workerUrl);
-    if (!res.ok) {
-      const errMsg = await res.text().catch(() => "");
-      throw new Error(errMsg || "Error en tu servidor Cloudflare (" + res.status + ")");
-    }
-    const blob = await res.blob();
-    if (blob.size < 300) {
-      throw new Error("El audio recibido está vacío. Intenta de nuevo.");
-    }
-    return blob;
-  }
-
-
-    async function generateVoice() {
-      const text = document.getElementById('textInput').value.trim();
-      const voice = document.getElementById('voice').value;
-      const rate = document.getElementById('rate').value;
-      const pitch = document.getElementById('pitch').value;
-      const status = document.getElementById('status');
-      const btn = document.getElementById('btnGenerate');
-
-      if (!text) {
-        status.textContent = '⚠️ Escribe algún texto para generar.';
+      if (!texto) {
+        status.className = "status error";
+        status.textContent = "⚠️ Escribe un texto primero.";
         return;
       }
 
       btn.disabled = true;
-      status.textContent = '⏳ Sintetizando voz neuronal...';
-      document.getElementById('resultCard').classList.add('hidden');
+      btn.textContent = "⏳ Generando voz...";
+      status.className = "status";
+      status.textContent = "Conectando con motor neuronal...";
+      document.getElementById("playerBox").style.display = "none";
 
-      try {
-        const audioBlob = await fetchAudioWithFallback(text, voice, rate, pitch);
-        currentAudioBase64 = await blobToDataURL(audioBlob);
-
-        const player = document.getElementById('audioPlayer');
-        player.src = currentAudioBase64;
-        document.getElementById('resultCard').classList.remove('hidden');
-        status.textContent = '✅ ¡Audio generado al instante!';
-        player.play();
-      } catch (err) {
-        status.textContent = '❌ ' + err.message;
-      } finally {
-        btn.disabled = false;
+      if (window.AndroidBridge && window.AndroidBridge.sintetizarVoz) {
+        window.AndroidBridge.sintetizarVoz(texto, voz, velocidad, tono);
+      } else {
+        onAudioError("Esta función requiere abrirse dentro de la app Android.");
       }
     }
 
-    function downloadAudio() {
-      if (!currentAudioBase64) return;
-      const voice = document.getElementById('voice').value;
-      const fileName = `StudioVoces_${voice}_${Date.now()}.mp3`;
+    function onAudioGenerado(base64Audio) {
+      ultimoAudioBase64 = base64Audio;
+      const btn = document.getElementById("btnGenerar");
+      const status = document.getElementById("status");
+      const player = document.getElementById("audioPlayer");
 
-      if (window.AndroidDownloader && typeof window.AndroidDownloader.saveWav === 'function') {
-        window.AndroidDownloader.saveWav(currentAudioBase64, fileName);
-      } else {
-        const a = document.createElement('a');
-        a.href = currentAudioBase64;
-        a.download = fileName;
-        a.click();
+      btn.disabled = false;
+      btn.textContent = "✨ Generar Voz Neuronal";
+      status.className = "status ok";
+      status.textContent = "✅ ¡Voz generada con éxito!";
+
+      player.src = "data:audio/mpeg;base64," + base64Audio;
+      document.getElementById("playerBox").style.display = "flex";
+      player.play().catch(() => {});
+    }
+
+    function onAudioError(mensaje) {
+      const btn = document.getElementById("btnGenerar");
+      const status = document.getElementById("status");
+      btn.disabled = false;
+      btn.textContent = "✨ Generar Voz Neuronal";
+      status.className = "status error";
+      status.textContent = "❌ " + mensaje;
+    }
+
+    function descargarAudio() {
+      if (!ultimoAudioBase64) return;
+      const nombre = "StudioVoces_" + Date.now() + ".mp3";
+      if (window.AndroidBridge && window.AndroidBridge.guardarAudio) {
+        window.AndroidBridge.guardarAudio(ultimoAudioBase64, nombre);
       }
+    }
+
+    function onGuardadoExito(nombreArchivo) {
+      const status = document.getElementById("status");
+      status.className = "status ok";
+      status.textContent = "📁 Guardado en Descargas: " + nombreArchivo;
     }
   </script>
 </body>
 </html>
-
-    
