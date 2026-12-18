@@ -235,7 +235,7 @@ class MainActivity : Activity() {
                 if (inicio + tamano <= data.size) {
                     out.write(data, inicio, tamano)
                 }
-                pos = start + tamano + 2
+                pos = inicio + tamano + 2
             }
             return out.toByteArray()
         }
