@@ -34,11 +34,8 @@ export default {
   },
 };
 
-async function generateSecMsGec() {
-  const ticks = BigInt(Math.floor(Date.now() / 1000) + 11644473600) * 10000000n;
-  const roundedTicks = ticks - (ticks % 3000000000n);
-  const strToHash = `${roundedTicks}6A5AA1D4EAFF4E9FB37E23D68491D6F4`;
-  const data = new TextEncoder().encode(strToHash);
+async function sha256Hex(str) {
+  const data = new TextEncoder().encode(str);
   const hashBuffer = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(hashBuffer))
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -46,19 +43,28 @@ async function generateSecMsGec() {
     .toUpperCase();
 }
 
-async function synthesizeEdgeTTS(text, voice, rate, pitch) {
-  const secMsGec = await generateSecMsGec();
-  const connectionId = crypto.randomUUID().replace(/-/g, "");
-  const host = "https://bing.com";
-  const path = "/consumer/speech/synthesize/readaloud/edge/v1";
+async function generateSecMsGecV2() {
+  const ticks = BigInt(Math.floor(Date.now() / 1000) + 11644473600) * 10000000n;
+  const roundedTicks = ticks - (ticks % 3000000000n);
   const token = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-  const wsUrl = `https://${host}${path}?TrustedClientToken=${token}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=${connectionId}`;
+  const prefix = (await sha256Hex(`${roundedTicks}`)).slice(0, 16);
+  const hash = await sha256Hex(`${roundedTicks}${token}`);
+  return `${prefix}-${hash}`;
+}
+
+async function synthesizeEdgeTTS(text, voice, rate, pitch) {
+  const secMsGec = await generateSecMsGecV2();
+  const connectionId = crypto.randomUUID().replace(/-/g, "");
+  const host = "api.msedgeservices.com";
+  const path = "/tts/cognitiveservices/websocket/v1";
+  const token = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+  const wsUrl = `https://${host}${path}?Ocp-Apim-Subscription-Key=${token}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=2-155.0.4283.45&ConnectionId=${connectionId}`;
 
   const resp = await fetch(wsUrl, {
     headers: {
       Upgrade: "websocket",
       Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
     },
   });
 
@@ -112,6 +118,3 @@ async function synthesizeEdgeTTS(text, voice, rate, pitch) {
     ws.send(ssmlMsg);
   });
 }
-
-
-
