@@ -141,14 +141,14 @@ class MainActivity : Activity() {
             } catch (_: Exception) {}
 
             try {
-                return consultarDohPorDominio(host, "https://alidns.com", "/resolve")
+                return consultarDohPorDominio(host, "dns" + "." + "quad9.net", "/dns-query")
             } catch (_: Exception) {}
 
             try {
-                return consultarDohPorDominio(host, "dns.quad9.net", "/dns-query")
+                return consultarDohPorDominio(host, "dns" + "." + "alidns.com", "/resolve")
             } catch (_: Exception) {}
 
-            return consultarDohPorDominio(host, "https://opendns.com", "/dns-query")
+            return consultarDohPorDominio(host, "doh" + "." + "opendns.com", "/dns-query")
         }
 
         private fun conectarWorker(texto: String, voz: String, rate: String, pitch: String): ByteArray {
@@ -180,7 +180,7 @@ class MainActivity : Activity() {
                     .append("Host: ").append(host).append("\r\n")
                     .append("Content-Type: application/json\r\n")
                     .append("Accept: */*\r\n")
-                    .append("User-Agent: StudioVocesAI/5.0\r\n")
+                    .append("User-Agent: StudioVocesAI/5.1\r\n")
                     .append("Content-Length: ").append(payload.size).append("\r\n")
                     .append("Connection: close\r\n\r\n")
                     .toString()
