@@ -16,8 +16,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import javax.net.ssl.SNIHostName
@@ -70,7 +68,7 @@ class MainActivity : Activity() {
                         .replace("\"", "")
                         .replace("\n", " ")
                     runOnUiThread {
-                        webView.evaluateJavascript("onAudioError('Error v3: $detalle')", null)
+                        webView.evaluateJavascript("onAudioError('Error v4: $detalle')", null)
                     }
                 }
             }.start()
@@ -105,55 +103,66 @@ class MainActivity : Activity() {
                 }
             }
         }
-        private fun resolverDnsDirecto(dominio: String, servidorDns: String): InetAddress {
-            val consulta = ByteArrayOutputStream()
-            consulta.write(byteArrayOf(0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00))
-            for (parte in dominio.split(".")) {
-                val bytes = parte.toByteArray(Charsets.UTF_8)
-                consulta.write(bytes.size)
-                consulta.write(bytes)
-            }
-            consulta.write(0x00)
-            consulta.write(byteArrayOf(0x00, 0x01, 0x00, 0x01))
+        private fun consultarDohHttps(dominio: String, ipDoh: ByteArray, hostSni: String): InetAddress {
+            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+            val socket = factory.createSocket() as SSLSocket
+            try {
+                socket.soTimeout = 10000
+                socket.connect(InetSocketAddress(InetAddress.getByAddress(ipDoh), 443), 8000)
+                val params = socket.sslParameters
+                params.serverNames = listOf(SNIHostName(hostSni))
+                socket.sslParameters = params
+                socket.startHandshake()
 
-            val paquete = consulta.toByteArray()
-            val udp = DatagramSocket()
-            udp.soTimeout = 6000
-            val dnsAddr = InetAddress.getByName(servidorDns)
-            udp.send(DatagramPacket(paquete, paquete.size, dnsAddr, 53))
+                val req = StringBuilder()
+                    .append("GET /dns-query?name=").append(dominio).append("&type=A HTTP/1.1\r\n")
+                    .append("Host: ").append(hostSni).append("\r\n")
+                    .append("Accept: application/dns-json\r\n")
+                    .append("Connection: close\r\n\r\n")
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
 
-            val respBuf = ByteArray(512)
-            val respPacket = DatagramPacket(respBuf, respBuf.size)
-            udp.receive(respPacket)
-            udp.close()
+                socket.outputStream.write(req)
+                socket.outputStream.flush()
 
-            val data = respPacket.data
-            val len = respPacket.length
-            var idx = 12
-            while (idx < len && data[idx] != 0.toByte()) {
-                idx += (data[idx].toInt() and 0xFF) + 1
-            }
-            idx += 5
+                val buf = ByteArrayOutputStream()
+                val chunk = ByteArray(2048)
+                var n: Int
+                while (socket.inputStream.read(chunk).also { n = it } != -1) {
+                    buf.write(chunk, 0, n)
+                }
+                val resp = buf.toByteArray()
+                val fin = buscarFinCabecera(resp)
+                if (fin == -1) throw Exception("DoH sin cabecera")
 
-            while (idx + 12 <= len) {
-                if ((data[idx].toInt() and 0xC0) == 0xC0) {
-                    idx += 2
-                } else {
-                    while (idx < len && data[idx] != 0.toByte()) {
-                        idx += (data[idx].toInt() and 0xFF) + 1
+                val cab = String(resp, 0, fin, Charsets.UTF_8)
+                var cuerpo = resp.copyOfRange(fin + 4, resp.size)
+                if (cab.lowercase().contains("transfer-encoding: chunked")) {
+                    cuerpo = decodificarChunked(cuerpo)
+                }
+
+                val json = JSONObject(String(cuerpo, Charsets.UTF_8))
+                val answers = json.optJSONArray("Answer") ?: throw Exception("DoH sin Answer")
+                for (i in 0 until answers.length()) {
+                    val item = answers.getJSONObject(i)
+                    if (item.optInt("type") == 1) {
+                        val ipStr = item.optString("data")
+                        val partes = ipStr.split(".")
+                        if (partes.size == 4) {
+                            val b = byteArrayOf(
+                                partes[0].toInt().toByte(),
+                                partes[1].toInt().toByte(),
+                                partes[2].toInt().toByte(),
+                                partes[3].toInt().toByte()
+                            )
+                            return InetAddress.getByAddress(dominio, b)
+                        }
                     }
-                    idx++
                 }
-                val tipo = ((data[idx].toInt() and 0xFF) shl 8) or (data[idx + 1].toInt() and 0xFF)
-                val rdLen = ((data[idx + 8].toInt() and 0xFF) shl 8) or (data[idx + 9].toInt() and 0xFF)
-                idx += 10
-                if (tipo == 1 && rdLen == 4 && idx + 4 <= len) {
-                    val ipBytes = byteArrayOf(data[idx], data[idx + 1], data[idx + 2], data[idx + 3])
-                    return InetAddress.getByAddress(dominio, ipBytes)
-                }
-                idx += rdLen
+                throw Exception("DoH no devolvió IPv4")
+            } finally {
+                try { socket.close() } catch (_: Exception) {}
             }
-            throw Exception("Sin respuesta A del DNS $servidorDns")
         }
 
         private fun obtenerIpWorker(host: String): InetAddress {
@@ -161,9 +170,9 @@ class MainActivity : Activity() {
                 InetAddress.getByName(host)
             } catch (_: Exception) {
                 try {
-                    resolverDnsDirecto(host, "1.1.1.1")
+                    consultarDohHttps(host, byteArrayOf(1, 1, 1, 1), "cloudflare-dns.com")
                 } catch (_: Exception) {
-                    resolverDnsDirecto(host, "8.8.8.8")
+                    consultarDohHttps(host, byteArrayOf(8, 8, 8, 8), "dns.google")
                 }
             }
         }
@@ -197,7 +206,7 @@ class MainActivity : Activity() {
                     .append("Host: ").append(host).append("\r\n")
                     .append("Content-Type: application/json\r\n")
                     .append("Accept: */*\r\n")
-                    .append("User-Agent: StudioVocesAI/3.0\r\n")
+                    .append("User-Agent: StudioVocesAI/4.0\r\n")
                     .append("Content-Length: ").append(payload.size).append("\r\n")
                     .append("Connection: close\r\n\r\n")
                     .toString()
