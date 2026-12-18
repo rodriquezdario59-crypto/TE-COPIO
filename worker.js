@@ -55,21 +55,24 @@ async function generateSecMsGecV2() {
 async function synthesizeEdgeTTS(text, voice, rate, pitch) {
   const secMsGec = await generateSecMsGecV2();
   const connectionId = crypto.randomUUID().replace(/-/g, "");
-  const host = "api.msedgeservices.com";
-  const path = "/tts/cognitiveservices/websocket/v1";
   const token = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-  const wsUrl = `https://${host}${path}?Ocp-Apim-Subscription-Key=${token}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=2-155.0.4283.45&ConnectionId=${connectionId}`;
+  const wsUrl = `https://msedgeservices.com{token}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=2-155.0.4283.45&ConnectionId=${connectionId}`;
 
   const resp = await fetch(wsUrl, {
     headers: {
       Upgrade: "websocket",
       Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.4283.45",
+      "Accept-Encoding": "gzip, deflate, br",
+      "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
     },
   });
 
   const ws = resp.webSocket;
-  if (!ws) throw new Error("El servidor rechazó la conexión (HTTP " + resp.status + ")");
+  if (!ws) {
+    const body = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status} - ${body.slice(0, 120)}`);
+  }
   ws.accept();
 
   const requestId = crypto.randomUUID().replace(/-/g, "");
