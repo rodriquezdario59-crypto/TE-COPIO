@@ -12,11 +12,11 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.UUID
 
 class MainActivity : Activity() {
 
@@ -53,13 +53,15 @@ class MainActivity : Activity() {
         fun sintetizarVoz(texto: String, voz: String, velocidad: String, tono: String) {
             Thread {
                 try {
-                    val audioBytes = descargarDesdeServidor(texto, voz, velocidad, tono)
+                    val audioBytes = descargarDesdeWorker(texto, voz, velocidad, tono)
                     val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
                     runOnUiThread {
                         webView.evaluateJavascript("onAudioGenerado('$base64Audio')", null)
                     }
                 } catch (e: Exception) {
-                    val msg = (e.message ?: "Error de conexión").replace("'", "")
+                    val msg = (e.message ?: "Error al conectar con el Worker")
+                        .replace("'", "")
+                        .replace("\n", " ")
                     runOnUiThread {
                         webView.evaluateJavascript("onAudioError('$msg')", null)
                     }
@@ -97,34 +99,49 @@ class MainActivity : Activity() {
             }
         }
 
-        private fun descargarDesdeServidor(texto: String, voz: String, rate: String, pitch: String): ByteArray {
-            // Usa tu Worker o endpoint gratuito aquí si tienes uno propio; por defecto usa el servicio público compatible
-            val url = URL("https://travisvn.com")
+        private fun descargarDesdeWorker(texto: String, voz: String, rate: String, pitch: String): ByteArray {
+            val url = URL("https://voces.rodriguezdario59.workers.dev")
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
-            conn.connectTimeout = 20000
-            conn.readTimeout = 25000
+            conn.setRequestProperty("Accept", "*/*")
+            conn.setRequestProperty("User-Agent", "StudioVocesAI-Android/1.0")
+            conn.connectTimeout = 25000
+            conn.readTimeout = 30000
             conn.doOutput = true
 
-            val textoSeguro = texto.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
-            val jsonBody = """
-                {
-                  "text": "$textoSeguro",
-                  "voice": "$voz",
-                  "rate": "$rate",
-                  "pitch": "$pitch"
-                }
-            """.trimIndent()
+            val payload = JSONObject().apply {
+                put("text", texto)
+                put("texto", texto)
+                put("voice", voz)
+                put("voz", voz)
+                put("rate", rate)
+                put("pitch", pitch)
+            }
 
-            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
 
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw Exception("Servidor respondió código $code")
+                val errorBody = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                throw Exception("Worker error $code: $errorBody")
             }
-            return conn.inputStream.use { it.readBytes() }
+
+            val contentType = conn.contentType ?: ""
+            val rawBytes = conn.inputStream.use { it.readBytes() }
+
+            if (contentType.contains("application/json")) {
+                val json = JSONObject(String(rawBytes, Charsets.UTF_8))
+                val b64 = json.optString("audio")
+                    .ifEmpty { json.optString("audioBase64") }
+                    .ifEmpty { json.optString("data") }
+                if (b64.isNotEmpty()) {
+                    val cleanB64 = b64.substringAfter("base64,")
+                    return Base64.decode(cleanB64, Base64.DEFAULT)
+                }
+            }
+
+            return rawBytes
         }
     }
 }
