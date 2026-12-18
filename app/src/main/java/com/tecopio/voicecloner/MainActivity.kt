@@ -9,13 +9,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
 
 class MainActivity : Activity() {
 
@@ -28,62 +29,102 @@ class MainActivity : Activity() {
         webView = WebView(this)
         setContentView(webView)
 
-        val settings: WebSettings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.allowFileAccess = true
-        settings.mediaPlaybackRequiresUserGesture = false
-        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            mediaPlaybackRequiresUserGesture = false
+        }
 
         webView.webViewClient = WebViewClient()
-        webView.webChromeClient = WebChromeClient()
-
-        webView.addJavascriptInterface(WavDownloaderInterface(), "AndroidDownloader")
-
+        webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
         webView.loadUrl("file:///android_asset/index.html")
     }
 
-    inner class WavDownloaderInterface {
-        @JavascriptInterface
-        fun saveWav(base64Data: String, fileName: String) {
-            try {
-                val cleanBase64 = base64Data.substringAfter(",")
-                val audioBytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+    inner class AndroidBridge {
 
+        @JavascriptInterface
+        fun sintetizarVoz(texto: String, voz: String, velocidad: String, tono: String) {
+            Thread {
+                try {
+                    val audioBytes = descargarDesdeServidor(texto, voz, velocidad, tono)
+                    val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
+                    runOnUiThread {
+                        webView.evaluateJavascript("onAudioGenerado('$base64Audio')", null)
+                    }
+                } catch (e: Exception) {
+                    val msg = (e.message ?: "Error de conexión").replace("'", "")
+                    runOnUiThread {
+                        webView.evaluateJavascript("onAudioError('$msg')", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun guardarAudio(base64Data: String, nombreArchivo: String) {
+            try {
+                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                        put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.DISPLAY_NAME, nombreArchivo)
+                        put(MediaStore.Downloads.MIME_TYPE, "audio/mpeg")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                     }
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    if (uri != null) {
-                        contentResolver.openOutputStream(uri)?.use { it.write(audioBytes) }
+                    uri?.let {
+                        contentResolver.openOutputStream(it)?.use { out -> out.write(bytes) }
                     }
                 } else {
-                    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    if (!downloadsDir.exists()) downloadsDir.mkdirs()
-                    val file = File(downloadsDir, fileName)
-                    FileOutputStream(file).use { it.write(audioBytes) }
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    val file = File(dir, nombreArchivo)
+                    FileOutputStream(file).use { it.write(bytes) }
                 }
-
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "✅ Guardado en Descargas: $fileName", Toast.LENGTH_LONG).show()
+                    webView.evaluateJavascript("onGuardadoExito('$nombreArchivo')", null)
                 }
             } catch (e: Exception) {
+                val msg = (e.message ?: "Error al guardar").replace("'", "")
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "❌ Error al guardar: ${e.message}", Toast.LENGTH_LONG).show()
+                    webView.evaluateJavascript("onAudioError('$msg')", null)
                 }
             }
         }
-    }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+        private fun descargarDesdeServidor(texto: String, voz: String, rate: String, pitch: String): ByteArray {
+            // Usa tu Worker o endpoint gratuito aquí si tienes uno propio; por defecto usa el servicio público compatible
+            val url = URL("https://travisvn.com")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
+            conn.connectTimeout = 20000
+            conn.readTimeout = 25000
+            conn.doOutput = true
+
+            val textoSeguro = texto.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
+            val jsonBody = """
+                {
+                  "text": "$textoSeguro",
+                  "voice": "$voz",
+                  "rate": "$rate",
+                  "pitch": "$pitch"
+                }
+            """.trimIndent()
+
+            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw Exception("Servidor respondió código $code")
+            }
+            return conn.inputStream.use { it.readBytes() }
         }
     }
 }
