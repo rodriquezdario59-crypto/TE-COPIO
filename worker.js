@@ -12,14 +12,23 @@ export default {
       });
     }
 
-    const text = url.searchParams.get("text") || "Hola, prueba de voz neuronal funcionando en Cloudflare.";
-    const voice = url.searchParams.get("voice") || "es-ES-AlvaroNeural";
+    const text = url.searchParams.get("text") || "Hola, prueba de voz neuronal en español funcionando perfectamente.";
+    const voice = (url.searchParams.get("voice") || "alvaro").toLowerCase();
 
-    const isFemale = /Elvira|Dalia|Elena|Salome|Paloma|Camila|Andrea|Sabina|Helena|Laura|Mia|Nuria|Triana|Vera|Ximena|Abril|Catalina|Isabella|Lucia|Sofía|Sofia|Valeria|Mujer|Female/i.test(voice);
-    const speaker = isFemale ? "luna" : "orion";
+    // Mapear nombres o voces de mujer y hombre a las 10 voces nativas de aura-2-es
+    let speaker = "alvaro";
+    if (/celeste|colombia|salome|camila|andrea/i.test(voice)) speaker = "celeste";
+    else if (/estrella|mexico|dalia|paloma|sabina/i.test(voice)) speaker = "estrella";
+    else if (/carina|elvira|helena|laura|nuria/i.test(voice)) speaker = "carina";
+    else if (/diana|elena|valeria|isabella|lucia/i.test(voice)) speaker = "diana";
+    else if (/selena|sofia|ximena|abril|catalina|mujer|female/i.test(voice)) speaker = "selena";
+    else if (/nestor|jorge|pablo|carlos/i.test(voice)) speaker = "nestor";
+    else if (/javier|diego|mateo|sebastian/i.test(voice)) speaker = "javier";
+    else if (/aquila|luis|miguel|alejandro/i.test(voice)) speaker = "aquila";
+    else if (/sirio|gonzalo|tomas|fernando/i.test(voice)) speaker = "sirio";
 
     try {
-      const audioStream = await env.AI.run("@cf/deepgram/aura-1", {
+      const audioStream = await env.AI.run("@cf/deepgram/aura-2-es", {
         text: text,
         speaker: speaker,
       });
