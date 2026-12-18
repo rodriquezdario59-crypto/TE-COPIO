@@ -16,7 +16,11 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.Socket
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocketFactory
 
 class MainActivity : Activity() {
 
@@ -99,10 +103,61 @@ class MainActivity : Activity() {
             }
         }
 
+        private fun resolverIpCloudflare(host: String): String {
+            return try {
+                InetAddress.getByName(host).hostAddress ?: "104.21.32.1"
+            } catch (_: Exception) {
+                try {
+                    val dohUrl = URL("https://1.1.1")
+                    val dohConn = dohUrl.openConnection() as HttpsURLConnection
+                    dohConn.setRequestProperty("Accept", "application/dns-json")
+                    dohConn.connectTimeout = 8000
+                    dohConn.readTimeout = 8000
+                    val resp = dohConn.inputStream.bufferedReader().use { it.readText() }
+                    val answers = JSONObject(resp).optJSONArray("Answer")
+                    if (answers != null && answers.length() > 0) {
+                        var ip = "104.21.32.1"
+                        for (i in 0 until answers.length()) {
+                            val item = answers.getJSONObject(i)
+                            if (item.optInt("type") == 1) {
+                                ip = item.optString("data")
+                                break
+                            }
+                        }
+                        ip
+                    } else {
+                        "104.21.32.1"
+                    }
+                } catch (_: Exception) {
+                    "104.21.32.1"
+                }
+            }
+        }
+
         private fun descargarDesdeWorker(texto: String, voz: String, rate: String, pitch: String): ByteArray {
-            val url = URL("https://voces.rodriguezdario59.workers.dev")
-            val conn = url.openConnection() as HttpURLConnection
+            val host = "voces.rodriguezdario59.workers.dev"
+            val ip = resolverIpCloudflare(host)
+            val url = URL("https://$host/")
+            val conn = url.openConnection() as HttpsURLConnection
+
+            val defaultFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
+            conn.sslSocketFactory = object : SSLSocketFactory() {
+                override fun getDefaultCipherSuites() = defaultFactory.defaultCipherSuites
+                override fun getSupportedCipherSuites() = defaultFactory.supportedCipherSuites
+                override fun createSocket(s: Socket?, h: String?, port: Int, autoClose: Boolean) =
+                    defaultFactory.createSocket(s, host, port, autoClose)
+                override fun createSocket(h: String?, port: Int) =
+                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port)
+                override fun createSocket(h: String?, port: Int, localHost: InetAddress?, localPort: Int) =
+                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port, localHost, localPort)
+                override fun createSocket(address: InetAddress?, port: Int) =
+                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port)
+                override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int) =
+                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port, localAddress, localPort)
+            }
+
             conn.requestMethod = "POST"
+            conn.setRequestProperty("Host", host)
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Accept", "*/*")
             conn.setRequestProperty("User-Agent", "StudioVocesAI-Android/1.0")
