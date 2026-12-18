@@ -13,13 +13,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
 import java.net.InetAddress
-import java.net.Socket
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
+import java.net.InetSocketAddress
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 class MainActivity : Activity() {
@@ -57,17 +57,18 @@ class MainActivity : Activity() {
         fun sintetizarVoz(texto: String, voz: String, velocidad: String, tono: String) {
             Thread {
                 try {
-                    val audioBytes = descargarDesdeWorker(texto, voz, velocidad, tono)
+                    val audioBytes = conectarPorIpDirecta(texto, voz, velocidad, tono)
                     val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
                     runOnUiThread {
                         webView.evaluateJavascript("onAudioGenerado('$base64Audio')", null)
                     }
                 } catch (e: Exception) {
-                    val msg = (e.message ?: "Error al conectar con el Worker")
+                    val detalle = (e.message ?: e.javaClass.simpleName)
                         .replace("'", "")
+                        .replace("\"", "")
                         .replace("\n", " ")
                     runOnUiThread {
-                        webView.evaluateJavascript("onAudioError('$msg')", null)
+                        webView.evaluateJavascript("onAudioError('Error v2: $detalle')", null)
                     }
                 }
             }.start()
@@ -102,68 +103,14 @@ class MainActivity : Activity() {
                 }
             }
         }
-
-        private fun resolverIpCloudflare(host: String): String {
-            return try {
-                InetAddress.getByName(host).hostAddress ?: "104.21.32.1"
-            } catch (_: Exception) {
-                try {
-                    val dohUrl = URL("https://1.1.1")
-                    val dohConn = dohUrl.openConnection() as HttpsURLConnection
-                    dohConn.setRequestProperty("Accept", "application/dns-json")
-                    dohConn.connectTimeout = 8000
-                    dohConn.readTimeout = 8000
-                    val resp = dohConn.inputStream.bufferedReader().use { it.readText() }
-                    val answers = JSONObject(resp).optJSONArray("Answer")
-                    if (answers != null && answers.length() > 0) {
-                        var ip = "104.21.32.1"
-                        for (i in 0 until answers.length()) {
-                            val item = answers.getJSONObject(i)
-                            if (item.optInt("type") == 1) {
-                                ip = item.optString("data")
-                                break
-                            }
-                        }
-                        ip
-                    } else {
-                        "104.21.32.1"
-                    }
-                } catch (_: Exception) {
-                    "104.21.32.1"
-                }
-            }
-        }
-
-        private fun descargarDesdeWorker(texto: String, voz: String, rate: String, pitch: String): ByteArray {
-            val host = "voces.rodriguezdario59.workers.dev"
-            val ip = resolverIpCloudflare(host)
-            val url = URL("https://$host/")
-            val conn = url.openConnection() as HttpsURLConnection
-
-            val defaultFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            conn.sslSocketFactory = object : SSLSocketFactory() {
-                override fun getDefaultCipherSuites() = defaultFactory.defaultCipherSuites
-                override fun getSupportedCipherSuites() = defaultFactory.supportedCipherSuites
-                override fun createSocket(s: Socket?, h: String?, port: Int, autoClose: Boolean) =
-                    defaultFactory.createSocket(s, host, port, autoClose)
-                override fun createSocket(h: String?, port: Int) =
-                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port)
-                override fun createSocket(h: String?, port: Int, localHost: InetAddress?, localPort: Int) =
-                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port, localHost, localPort)
-                override fun createSocket(address: InetAddress?, port: Int) =
-                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port)
-                override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int) =
-                    defaultFactory.createSocket(InetAddress.getByAddress(host, InetAddress.getByName(ip).address), port, localAddress, localPort)
-            }
-
-            conn.requestMethod = "POST"
-            conn.setRequestProperty("Host", host)
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("Accept", "*/*")
-            conn.setRequestProperty("User-Agent", "StudioVocesAI-Android/1.0")
-            conn.connectTimeout = 25000
-            conn.readTimeout = 30000
-            conn.doOutput = true
+        private fun conectarPorIpDirecta(texto: String, voz: String, rate: String, pitch: String): ByteArray {
+            val host = "voces" + "." + "rodriguezdario59" + "." + "workers.dev"
+            val ipsCloudflare = listOf(
+                byteArrayOf(104, 21, 32, 1),
+                byteArrayOf(172.toByte(), 67, 160.toByte(), 1),
+                byteArrayOf(104, 21, 64, 1),
+                byteArrayOf(104, 21, 16, 1)
+            )
 
             val payload = JSONObject().apply {
                 put("text", texto)
@@ -172,31 +119,125 @@ class MainActivity : Activity() {
                 put("voz", voz)
                 put("rate", rate)
                 put("pitch", pitch)
-            }
+            }.toString().toByteArray(Charsets.UTF_8)
 
-            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            var ultimoError: Exception? = null
 
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val errorBody = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                throw Exception("Worker error $code: $errorBody")
-            }
+            for (ipBytes in ipsCloudflare) {
+                var socket: SSLSocket? = null
+                try {
+                    val inetAddr = InetAddress.getByAddress(ipBytes)
+                    val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                    socket = factory.createSocket() as SSLSocket
+                    socket.soTimeout = 25000
+                    socket.connect(InetSocketAddress(inetAddr, 443), 12000)
 
-            val contentType = conn.contentType ?: ""
-            val rawBytes = conn.inputStream.use { it.readBytes() }
+                    val sslParams = socket.sslParameters
+                    sslParams.serverNames = listOf(SNIHostName(host))
+                    socket.sslParameters = sslParams
+                    socket.startHandshake()
 
-            if (contentType.contains("application/json")) {
-                val json = JSONObject(String(rawBytes, Charsets.UTF_8))
-                val b64 = json.optString("audio")
-                    .ifEmpty { json.optString("audioBase64") }
-                    .ifEmpty { json.optString("data") }
-                if (b64.isNotEmpty()) {
-                    val cleanB64 = b64.substringAfter("base64,")
-                    return Base64.decode(cleanB64, Base64.DEFAULT)
+                    val cabecera = StringBuilder()
+                        .append("POST / HTTP/1.1\r\n")
+                        .append("Host: ").append(host).append("\r\n")
+                        .append("Content-Type: application/json\r\n")
+                        .append("Accept: */*\r\n")
+                        .append("User-Agent: StudioVocesAI/2.0\r\n")
+                        .append("Content-Length: ").append(payload.size).append("\r\n")
+                        .append("Connection: close\r\n\r\n")
+                        .toString()
+                        .toByteArray(Charsets.UTF_8)
+
+                    val out = socket.outputStream
+                    out.write(cabecera)
+                    out.write(payload)
+                    out.flush()
+
+                    val input = socket.inputStream
+                    val buffer = ByteArrayOutputStream()
+                    val chunk = ByteArray(4096)
+                    var n: Int
+                    while (input.read(chunk).also { n = it } != -1) {
+                        buffer.write(chunk, 0, n)
+                    }
+                    socket.close()
+
+                    val respuestaCompleta = buffer.toByteArray()
+                    val finCabecera = buscarFinCabecera(respuestaCompleta)
+                    if (finCabecera == -1) {
+                        throw Exception("Respuesta vacía del servidor")
+                    }
+
+                    val textoCabecera = String(respuestaCompleta, 0, finCabecera, Charsets.UTF_8)
+                    val primeraLinea = textoCabecera.lines().firstOrNull() ?: ""
+                    val codigoHttp = primeraLinea.split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+
+                    var cuerpo = respuestaCompleta.copyOfRange(finCabecera + 4, respuestaCompleta.size)
+                    if (textoCabecera.lowercase().contains("transfer-encoding: chunked")) {
+                        cuerpo = decodificarChunked(cuerpo)
+                    }
+
+                    if (codigoHttp !in 200..299) {
+                        val detalleErr = String(cuerpo, Charsets.UTF_8).take(100)
+                        throw Exception("HTTP $codigoHttp: $detalleErr")
+                    }
+
+                    if (cuerpo.isEmpty()) {
+                        throw Exception("El Worker devolvió 0 bytes de audio")
+                    }
+
+                    if (textoCabecera.lowercase().contains("application/json")) {
+                        val json = JSONObject(String(cuerpo, Charsets.UTF_8))
+                        val b64 = json.optString("audio")
+                            .ifEmpty { json.optString("audioBase64") }
+                            .ifEmpty { json.optString("data") }
+                        if (b64.isNotEmpty()) {
+                            return Base64.decode(b64.substringAfter("base64,"), Base64.DEFAULT)
+                        }
+                    }
+
+                    return cuerpo
+                } catch (e: Exception) {
+                    ultimoError = e
+                    try { socket?.close() } catch (_: Exception) {}
                 }
             }
+            throw ultimoError ?: Exception("No se pudo conectar por IP a Cloudflare")
+        }
 
-            return rawBytes
+        private fun buscarFinCabecera(data: ByteArray): Int {
+            for (i in 0..data.size - 4) {
+                if (data[i] == 13.toByte() &&
+                    data[i + 1] == 10.toByte() &&
+                    data[i + 2] == 13.toByte() &&
+                    data[i + 3] == 10.toByte()
+                ) {
+                    return i
+                }
+            }
+            return -1
+        }
+
+        private fun decodificarChunked(data: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            var pos = 0
+            while (pos < data.size) {
+                var finLinea = pos
+                while (finLinea < data.size - 1 &&
+                    !(data[finLinea] == 13.toByte() && data[finLinea + 1] == 10.toByte())
+                ) {
+                    finLinea++
+                }
+                val hex = String(data, pos, finLinea - pos, Charsets.UTF_8).trim().substringBefore(";")
+                val tamano = hex.toIntOrNull(16) ?: break
+                if (tamano == 0) break
+                val inicio = finLinea + 2
+                if (inicio + tamano <= data.size) {
+                    out.write(data, inicio, tamano)
+                }
+                pos = start + tamano + 2
+            }
+            return out.toByteArray()
         }
     }
 }
