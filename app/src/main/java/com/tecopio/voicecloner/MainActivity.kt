@@ -16,8 +16,10 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URL
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
@@ -68,7 +70,7 @@ class MainActivity : Activity() {
                         .replace("\"", "")
                         .replace("\n", " ")
                     runOnUiThread {
-                        webView.evaluateJavascript("onAudioError('Error v4: $detalle')", null)
+                        webView.evaluateJavascript("onAudioError('Error v5: $detalle')", null)
                     }
                 }
             }.start()
@@ -103,78 +105,50 @@ class MainActivity : Activity() {
                 }
             }
         }
-        private fun consultarDohHttps(dominio: String, ipDoh: ByteArray, hostSni: String): InetAddress {
-            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            val socket = factory.createSocket() as SSLSocket
-            try {
-                socket.soTimeout = 10000
-                socket.connect(InetSocketAddress(InetAddress.getByAddress(ipDoh), 443), 8000)
-                val params = socket.sslParameters
-                params.serverNames = listOf(SNIHostName(hostSni))
-                socket.sslParameters = params
-                socket.startHandshake()
+        private fun consultarDohPorDominio(dominioWorker: String, hostDoh: String, rutaDoh: String): InetAddress {
+            val urlStr = "https" + "://" + hostDoh + rutaDoh + "?name=" + dominioWorker + "&type=A"
+            val conn = URL(urlStr).openConnection() as HttpURLConnection
+            conn.setRequestProperty("Accept", "application/dns-json")
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
 
-                val req = StringBuilder()
-                    .append("GET /dns-query?name=").append(dominio).append("&type=A HTTP/1.1\r\n")
-                    .append("Host: ").append(hostSni).append("\r\n")
-                    .append("Accept: application/dns-json\r\n")
-                    .append("Connection: close\r\n\r\n")
-                    .toString()
-                    .toByteArray(Charsets.UTF_8)
-
-                socket.outputStream.write(req)
-                socket.outputStream.flush()
-
-                val buf = ByteArrayOutputStream()
-                val chunk = ByteArray(2048)
-                var n: Int
-                while (socket.inputStream.read(chunk).also { n = it } != -1) {
-                    buf.write(chunk, 0, n)
-                }
-                val resp = buf.toByteArray()
-                val fin = buscarFinCabecera(resp)
-                if (fin == -1) throw Exception("DoH sin cabecera")
-
-                val cab = String(resp, 0, fin, Charsets.UTF_8)
-                var cuerpo = resp.copyOfRange(fin + 4, resp.size)
-                if (cab.lowercase().contains("transfer-encoding: chunked")) {
-                    cuerpo = decodificarChunked(cuerpo)
-                }
-
-                val json = JSONObject(String(cuerpo, Charsets.UTF_8))
-                val answers = json.optJSONArray("Answer") ?: throw Exception("DoH sin Answer")
-                for (i in 0 until answers.length()) {
-                    val item = answers.getJSONObject(i)
-                    if (item.optInt("type") == 1) {
-                        val ipStr = item.optString("data")
-                        val partes = ipStr.split(".")
-                        if (partes.size == 4) {
-                            val b = byteArrayOf(
-                                partes[0].toInt().toByte(),
-                                partes[1].toInt().toByte(),
-                                partes[2].toInt().toByte(),
-                                partes[3].toInt().toByte()
-                            )
-                            return InetAddress.getByAddress(dominio, b)
-                        }
+            val texto = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(texto)
+            val answers = json.optJSONArray("Answer") ?: throw Exception("Sin Answer en $hostDoh")
+            for (i in 0 until answers.length()) {
+                val item = answers.getJSONObject(i)
+                if (item.optInt("type") == 1) {
+                    val ipStr = item.optString("data")
+                    val p = ipStr.split(".")
+                    if (p.size == 4) {
+                        val b = byteArrayOf(
+                            p[0].toInt().toByte(),
+                            p[1].toInt().toByte(),
+                            p[2].toInt().toByte(),
+                            p[3].toInt().toByte()
+                        )
+                        return InetAddress.getByAddress(dominioWorker, b)
                     }
                 }
-                throw Exception("DoH no devolvió IPv4")
-            } finally {
-                try { socket.close() } catch (_: Exception) {}
             }
+            throw Exception("Sin IPv4 en $hostDoh")
         }
 
         private fun obtenerIpWorker(host: String): InetAddress {
-            return try {
-                InetAddress.getByName(host)
-            } catch (_: Exception) {
-                try {
-                    consultarDohHttps(host, byteArrayOf(1, 1, 1, 1), "cloudflare-dns.com")
-                } catch (_: Exception) {
-                    consultarDohHttps(host, byteArrayOf(8, 8, 8, 8), "dns.google")
-                }
-            }
+            try {
+                return InetAddress.getByName(host)
+            } catch (_: Exception) {}
+
+            try {
+                return consultarDohPorDominio(host, "https://alidns.com", "/resolve")
+            } catch (_: Exception) {}
+
+            try {
+                return consultarDohPorDominio(host, "dns.quad9.net", "/dns-query")
+            } catch (_: Exception) {}
+
+            return consultarDohPorDominio(host, "https://opendns.com", "/dns-query")
         }
 
         private fun conectarWorker(texto: String, voz: String, rate: String, pitch: String): ByteArray {
@@ -206,7 +180,7 @@ class MainActivity : Activity() {
                     .append("Host: ").append(host).append("\r\n")
                     .append("Content-Type: application/json\r\n")
                     .append("Accept: */*\r\n")
-                    .append("User-Agent: StudioVocesAI/4.0\r\n")
+                    .append("User-Agent: StudioVocesAI/5.0\r\n")
                     .append("Content-Length: ").append(payload.size).append("\r\n")
                     .append("Connection: close\r\n\r\n")
                     .toString()
