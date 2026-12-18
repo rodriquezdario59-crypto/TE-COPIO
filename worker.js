@@ -56,7 +56,10 @@ async function synthesizeEdgeTTS(text, voice, rate, pitch) {
   const secMsGec = await generateSecMsGecV2();
   const connectionId = crypto.randomUUID().replace(/-/g, "");
   const token = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-  const wsUrl = `https://msedgeservices.com{token}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=2-155.0.4283.45&ConnectionId=${connectionId}`;
+  const host = "https://msedgeservices.com";
+  const path = "/tts/cognitiveservices/websocket/v1";
+  const query = `?Ocp-Apim-Subscription-Key=${token}&Sec-MS-GEC=${secMsGec}&Sec-MS-GEC-Version=2-155.0.4283.45&ConnectionId=${connectionId}`;
+  const wsUrl = "https://" + host + path + query;
 
   const resp = await fetch(wsUrl, {
     headers: {
