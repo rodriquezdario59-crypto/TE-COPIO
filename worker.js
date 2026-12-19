@@ -48,12 +48,12 @@ export default {
         const style = (url.searchParams.get("style") || "natural").toLowerCase();
         const directions = {
           natural: "",
-          sad: "[speak sadly] ",
-          whisper: "[whisper] ",
-          narrator: "[speak like a thoughtful audiobook narrator] ",
-          announcer: "[speak like a confident professional announcer] ",
-          excited: "[speak with excitement] ",
-          calm: "[speak calmly and warmly] "
+          sad: "[say sadly with deliberate pauses in a low voice] ",
+          whisper: "[whisper in a hushed style] ",
+          narrator: "[speak like a thoughtful audiobook narrator with clear articulation and measured pacing] ",
+          announcer: "[speak like a confident professional announcer with clear articulation and a strong projecting voice] ",
+          excited: "[speak with excitement and energetic delivery] ",
+          calm: "[speak calmly and warmly with gentle pacing] "
         };
         const speedRaw = Number(url.searchParams.get("rate") || "1");
         const speakingRate = Number.isFinite(speedRaw)
