@@ -159,8 +159,8 @@ class MainActivity : Activity() {
             velocidad: String
         ): ByteArray {
             if (texto.isBlank()) throw Exception("El texto está vacío")
-            if (texto.length > 2000) {
-                throw Exception("Inworld admite hasta 2.000 caracteres por generación.")
+            if (texto.length > 1900) {
+                throw Exception("Inworld admite hasta 1.900 caracteres por generación.")
             }
 
             val host = "voces.rodriquezdario59.workers.dev"
