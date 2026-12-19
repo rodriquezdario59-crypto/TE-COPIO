@@ -31,8 +31,8 @@ export default {
     const engine = (url.searchParams.get("engine") || "aura").toLowerCase();
     if (engine === "inworld") {
       try {
-        if (!text || text.length > 2000) {
-          return new Response("Inworld admite hasta 2.000 caracteres por solicitud.", {
+        if (!text || text.length > 1900) {
+          return new Response("Inworld admite hasta 1.900 caracteres por solicitud.", {
             status: 400,
             headers: { "Access-Control-Allow-Origin": "*" },
           });
