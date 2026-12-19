@@ -111,6 +111,93 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        // Entrada separada para Inworld: no altera la ruta Aura-2 existente.
+        @JavascriptInterface
+        fun sintetizarVozInworld(
+            texto: String,
+            voz: String,
+            estilo: String,
+            velocidad: String
+        ) {
+            Thread {
+                try {
+                    val audioBytes = conectarWorkerInworld(
+                        texto,
+                        voz,
+                        estilo,
+                        velocidad
+                    )
+                    if (audioBytes.isEmpty()) {
+                        throw Exception("El audio recibido está vacío")
+                    }
+                    val base64Audio = Base64.encodeToString(
+                        audioBytes,
+                        Base64.NO_WRAP
+                    )
+                    runOnUiThread {
+                        webView.evaluateJavascript(
+                            "onAudioGenerado(${JSONObject.quote(base64Audio)})",
+                            null
+                        )
+                    }
+                } catch (e: Exception) {
+                    val detalle = e.message ?: e.javaClass.simpleName
+                    runOnUiThread {
+                        webView.evaluateJavascript(
+                            "onAudioError(${JSONObject.quote("Error Inworld: $detalle")})",
+                            null
+                        )
+                    }
+                }
+            }.start()
+        }
+
+        private fun conectarWorkerInworld(
+            texto: String,
+            voz: String,
+            estilo: String,
+            velocidad: String
+        ): ByteArray {
+            if (texto.isBlank()) throw Exception("El texto está vacío")
+            if (texto.length > 2000) {
+                throw Exception("Inworld admite hasta 2.000 caracteres por generación.")
+            }
+
+            val host = "voces.rodriquezdario59.workers.dev"
+            val params = listOf(
+                "engine" to "inworld",
+                "text" to texto,
+                "voice_id" to voz,
+                "style" to estilo,
+                "rate" to velocidad
+            ).joinToString("&") {
+                URLEncoder.encode(it.first, "UTF-8") + "=" +
+                    URLEncoder.encode(it.second, "UTF-8")
+            }
+
+            val conn = URL("https://$host/?$params").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 15000
+                conn.readTimeout = 90000
+                conn.setRequestProperty("Accept", "audio/mpeg, text/plain")
+                val codigo = conn.responseCode
+                if (codigo !in 200..299) {
+                    val detalle = leerMensajeError(conn)
+                    throw Exception("Cloudflare HTTP $codigo: $detalle")
+                }
+                val tipo = conn.contentType ?: ""
+                val audio = conn.inputStream.use { it.readBytes() }
+                if (audio.isEmpty()) throw Exception("Inworld devolvió audio vacío")
+                if (!tipo.contains("audio", ignoreCase = true)) {
+                    throw Exception(String(audio, Charsets.UTF_8).take(400))
+                }
+                return audio
+            } finally {
+                conn.disconnect()
+            }
+        }
+
         @JavascriptInterface
         fun guardarAudio(
             base64Data: String,
