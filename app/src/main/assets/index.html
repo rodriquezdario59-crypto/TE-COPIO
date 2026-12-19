@@ -65,7 +65,7 @@
         <option value="inworld">Inworld TTS 2 (expresivo)</option>
       </select>
       <div id="notaInworld" style="display:none;color:#fbbf24;font-size:12px;margin-top:7px;line-height:1.4">
-        Inworld: máximo 2.000 caracteres por generación. El uso puede generar cargos según tu cuenta de Cloudflare.
+        Inworld: máximo 1.900 caracteres por generación. El uso puede generar cargos según tu cuenta de Cloudflare.
       </div>
     </div>
     <div id="grupoAura">
@@ -114,6 +114,7 @@
         <option value="excited">Emocionado</option>
         <option value="calm">Sereno y cálido</option>
       </select>
+    </div>
     </div>
 
     <div class="row">
@@ -189,8 +190,8 @@
       if (window.AndroidBridge) {
         const motor = document.getElementById("motor").value;
         if (motor === "inworld") {
-          if (texto.length > 2000) {
-            onAudioError("Inworld admite hasta 2.000 caracteres por generación. Elige Aura-2 para este texto.");
+          if (texto.length > 1900) {
+            onAudioError("Inworld admite hasta 1.900 caracteres por generación. Elige Aura-2 para este texto.");
             return;
           }
           const tasa = ({ "-25%": "0.75", "-10%": "0.9", "+0%": "1", "+15%": "1.15", "+30%": "1.3" })[velocidad] || "1";
@@ -221,7 +222,7 @@
       const player = document.getElementById("audioPlayer");
 
       btn.disabled = false;
-      btn.textContent = "✨ Generar Voz Neuronal";
+      btn.textContent = document.getElementById("motor").value === "inworld" ? "✨ Generar con Inworld" : "✨ Generar Voz Neuronal";
       status.className = "status ok";
       status.textContent = "✅ ¡Voz generada con éxito!";
 
@@ -234,7 +235,7 @@
       const btn = document.getElementById("btnGenerar");
       const status = document.getElementById("status");
       btn.disabled = false;
-      btn.textContent = "✨ Generar Voz Neuronal";
+      btn.textContent = document.getElementById("motor").value === "inworld" ? "✨ Generar con Inworld" : "✨ Generar Voz Neuronal";
       status.className = "status error";
       status.textContent = "❌ " + mensaje;
     }
